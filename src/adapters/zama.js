@@ -29,7 +29,7 @@ export class ZamaAdapter {
     this.history = [];
     this._ctx = null;
   }
-  describe() { return 'ZAMA BSC TESTNET adapter: live proof loop VERIFIED (evidence/proof-loop.md); auditor ACL NOT VERIFIED'; }
+  describe() { return 'ZAMA BSC TESTNET adapter: live proof loop VERIFIED (evidence/proof-loop.md); auditor ACL delegation via Zama ACL'; }
 
   async #ctx(privateKeyOverride) {
     if (this._ctx && !privateKeyOverride) return this._ctx;
@@ -125,7 +125,63 @@ export class ZamaAdapter {
     const c = await this.#ctx(privateKey);
     return fromBase(await c.token.balanceOf(who));
   }
-  async grantAuditor(address) { assertAddress(address, 'auditor address'); throw new Error('NOT_VERIFIED: auditor ACL grant path pending live proof loop.'); }
-  async revokeAuditor(address) { assertAddress(address, 'auditor address'); throw new Error('NOT_VERIFIED: auditor ACL revoke path pending live proof loop.'); }
-  async auditorView(address) { assertAddress(address, 'auditor address'); throw new Error('NOT_VERIFIED: auditor user-decrypt pending live proof loop.'); }
+  // Auditor selective disclosure = Zama ACL user-decryption delegation:
+  // owner calls ACL.delegateForUserDecryption(delegate, cUSDCMock, expiry).
+  // The auditor can then user-decrypt the owner's confidential balance via
+  // token.decryptBalanceAs; delegation grants NO operator/spend rights.
+  async grantAuditor(address, scope = 'balance+history', expirationDate) {
+    const auditor = assertAddress(address, 'auditor address');
+    const c = await this.#ctx(); await this.#requireFunded(c);
+    const expiry = expirationDate ?? new Date(Date.now() + 30 * 24 * 3600 * 1000);
+    const r = await c.sdk.delegations.delegateDecryption({
+      contractAddress: this.config.cUSDCMock, delegateAddress: auditor, expirationDate: expiry,
+    });
+    const receipt = { id: txHashOf(r), status: 'live', type: 'auditor-grant', amount: 0, recipient: auditor, scope, expiry: expiry.toISOString(), at: new Date().toISOString() };
+    this.history.push(receipt); return receipt;
+  }
+  async revokeAuditor(address) {
+    const auditor = assertAddress(address, 'auditor address');
+    const c = await this.#ctx(); await this.#requireFunded(c);
+    const r = await c.sdk.delegations.revokeDelegation({
+      contractAddress: this.config.cUSDCMock, delegateAddress: auditor,
+    });
+    const receipt = { id: txHashOf(r), status: 'live', type: 'auditor-revoke', amount: 0, recipient: auditor, at: new Date().toISOString() };
+    this.history.push(receipt); return receipt;
+  }
+  async delegationStatus(auditorAddress, ownerAddress) {
+    const auditor = assertAddress(auditorAddress, 'auditor address');
+    const c = await this.#ctx();
+    const owner = ownerAddress ? assertAddress(ownerAddress, 'owner address') : c.account.address;
+    const st = await c.sdk.delegations.getStatus({
+      contractAddress: this.config.cUSDCMock, delegatorAddress: owner, delegateAddress: auditor,
+    });
+    return { owner, auditor, isActive: st.isActive, expiryTimestamp: st.expiryTimestamp.toString() };
+  }
+  // Decrypt owner's confidential balance AS the auditor (auditor signer).
+  async decryptAsAuditor(auditorPrivateKey, ownerAddress) {
+    const owner = assertAddress(ownerAddress, 'owner address');
+    const c = await this.#ctx(auditorPrivateKey);
+    return fromBase(await c.token.decryptBalanceAs({ delegatorAddress: owner }));
+  }
+  async auditorView(address) {
+    const auditor = assertAddress(address, 'auditor address');
+    const c = await this.#ctx();
+    const st = await this.delegationStatus(auditor);
+    if (!st.isActive) return { authorized: false, canSpend: false, reason: 'no active Zama ACL decryption delegation for this auditor' };
+    const view = { authorized: true, scope: 'balance+history', canSpend: false, expiryTimestamp: st.expiryTimestamp, balances: null, history: [] };
+    // If the auditor's own key is available locally (test wallets), prove
+    // the delegated decrypt end to end; otherwise report grant state only.
+    if (this.config.loadEnv !== false) loadEnvLocal();
+    const auditorKey = this.config.auditorPrivateKey
+      || (this.config.loadEnv === false ? null : (process.env.FHERMINAL_AUDITOR_PRIVATE_KEY || process.env.FHERMINAL_RECIPIENT_PRIVATE_KEY));
+    if (auditorKey) {
+      try {
+        const ac = await this.#ctx(auditorKey);
+        if (ac.account.address.toLowerCase() === auditor.toLowerCase()) {
+          view.balances = { confidential: fromBase(await ac.token.decryptBalanceAs({ delegatorAddress: c.account.address })) };
+        }
+      } catch (e) { view.decryptError = e.message; }
+    }
+    return view;
+  }
 }

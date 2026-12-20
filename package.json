@@ -2,7 +2,7 @@
   "bin": {
     "fherminal": "src/cli.js"
   },
-  "description": "Terminal-first confidential wallet on BNB Chain (Zama FHE, BSC testnet): dual balances, policy guard, leak-check, auditor selective disclosure.",
+  "description": "Terminal-first confidential wallet on BNB Chain (Zama FHE track, phase 1)",
   "engines": {
     "node": ">=22"
   },
@@ -12,9 +12,7 @@
     "demo": "node src/cli.js demo",
     "start": "node src/cli.js",
     "test": "node --test",
-    "proof": "node scripts/proof-loop.mjs",
-    "package:script": "node scripts/package-script.mjs",
-    "deploy:policy": "node scripts/deploy-policy.mjs"
+    "proof": "node scripts/proof-loop.mjs"
   },
   "type": "module",
   "version": "0.1.0",

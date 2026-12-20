@@ -14,8 +14,8 @@ import { leakCheck } from '../core/leakcheck.js';
 import { ZAMA_BSC_TESTNET } from '../config.js';
 import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js';
 import {
-  C, renderCreateWallet, renderModePicker, renderPassword, renderSeedBackup,
-  renderMain, paletteLines, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame,
+  C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
+  renderMain, paletteLines, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
@@ -92,6 +92,12 @@ export function createInputParser() {
         break;
       }
       if (buf[1] === '[') {
+        const mouse = buf.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
+        if (mouse) {
+          buf = buf.slice(mouse[0].length);
+          keys.push({ mouse: { button: Number(mouse[1]), x: Number(mouse[2]), y: Number(mouse[3]), press: mouse[4] === 'M' } });
+          continue;
+        }
         const m = buf.match(/^\x1b\[([0-9;?<>=]*)([~A-Za-z])/);
         if (!m) {
           if (!force && /^\x1b\[[0-9;?<>=]*$/.test(buf)) break; // incomplete, wait
@@ -144,7 +150,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     deck: 'balances', paletteSel: 0, form: null, review: null, info: [],
     activity: [], selectedActivity: 0, progress: 100, progressLabel: 'Ready',
     tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl,
-    addressBook: [DEMO_AUDITOR], addressBookSel: 0, busy: false,
+    addressBook: [DEMO_AUDITOR], addressBookSel: 0, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances',
   };
 
   // Repaint in place, never scroll: alternate screen buffer, frame hard-fit
@@ -160,7 +166,12 @@ export async function runTui({ adapterName = 'local' } = {}) {
     let frame;
     if (s.screen === 'create') frame = renderCreateWallet(s, w, h);
     else if (s.screen === 'mode') frame = renderModePicker(s, w, h);
-    else if (s.screen === 'password' || s.screen === 'unlock') frame = renderPassword({ ...s, unlock: s.screen === 'unlock' }, w, h);
+    else if (s.screen === 'password' || s.screen === 'unlock') {
+      const ids = s.screen === 'unlock' ? ['unseal', 'forgot', 'back'] : ['seal', 'back'];
+      frame = renderPassword({ ...s, unlock: s.screen === 'unlock', btnFocusId: ids[s.btnFocus % ids.length] }, w, h);
+    }
+    else if (s.screen === 'unsealing') frame = renderUnsealAnim(s, w, h);
+    else if (s.screen === 'forgot') frame = renderForgot({ ...s, btnFocusId: ['restore-seed', 'back'][s.btnFocus % 2] }, w, h);
     else if (s.screen === 'seed') frame = renderSeedBackup(s, w, h);
     else frame = renderMain(mainState(w), w, h);
     frame = fitFrame(frame, w, h);
@@ -207,6 +218,32 @@ export async function runTui({ adapterName = 'local' } = {}) {
       lines.push(...wrapText(paint(C.dim, '↑↓ select · Enter send to selected · a add · Esc back'), inner));
       return lines;
     }
+    if (s.deck === 'exit') {
+      const btn = (id, label, bg) => paint(s.hover === id || ['exit-y', 'exit-n'][s.btnFocus % 2] === id ? C.selBg : bg, ` ${label} `);
+      return [...LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)), '',
+        paint(C.bold, 'Exit FHErminal?'),
+        paint(C.dim, 'Vault stays sealed on disk. Amounts encrypted, addresses honest.'), '',
+        `${btn('exit-y', '[ y Yes ]', C.redBg)}  ${btn('exit-n', '[ n No ]', C.greenBg)}`,
+        paint(C.dim, 'y exit · n/Esc back · ←→ choose · Enter select · click buttons')];
+    }
+    if (s.deck === 'export') {
+      const btn = (id, label, bg) => paint(s.hover === id || ['export-seed', 'copy-address', 'export-back'][s.btnFocus % 3] === id ? C.selBg : bg, ` ${label} `);
+      const lines = [paint(C.bold, 'EXPORT WALLET'), '',
+        `address   ${s.address || '—'}`,
+        ...wrapText(`keystore  ${s.walletFile || '(none — unlock a vault first)'}`, inner), ''];
+      if (s.exportStage === 'seed' && s.exportSeed) {
+        lines.push(paint(C.amber, 'SEED PHRASE — anyone with these words controls the vault:'),
+          ...wrapText(paint(C.white, s.exportSeed), inner), '',
+          `${btn('copy-export-seed', '[ Copy seed ]', C.amberBg)}  ${btn('export-back', '[ Back ]', C.redBg)}`,
+          paint(C.dim, 'c copy · Esc back · clear clipboard after backup'));
+      } else {
+        lines.push(`${btn('export-seed', '[ Export seed ]', C.amberBg)}  ${btn('copy-address', '[ Copy address ]', C.greenBg)}  ${btn('export-back', '[ Back ]', C.redBg)}`,
+          paint(C.dim, '←→ choose · Enter select · e seed · c copy address · Esc back'),
+          paint(C.dim, 'Seed export asks for your passphrase first. Private key is never shown.'));
+      }
+      if (s.error) lines.push(paint(C.red, s.error));
+      return lines;
+    }
     if (s.deck === 'info') {
       return [...s.info.flatMap((l) => (l ? wrapText(l, inner) : [''])),
         paint(C.dim, 'Esc back · : command deck')];
@@ -218,8 +255,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
       `  public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : '—'}  (visible on-chain)`,
       '', `  adapter       ${s.adapterLabel}`,
       ...wrapText(`  policy        per-tx ${policy.capPerTx} · daily ${policy.dailyCap} · audit > ${policy.requireAuditAbove}`, inner),
-      '', paint(C.amber, ': command deck'), 'press : and pick a sealed or open action',
-      'b balances · u system · l seal vault · q quit',
+      '', paint(C.amber, ': ' + 'command deck'.slice(0, 1 + ((s.tick || 0) % 12)) + '▌'),
+      paint(C.dim, 'sealed actions, guard checks and leak-check before anything moves'),
+      '', paint(C.green, '[GUARD ARMED]'), paint(C.dim, 'per-tx cap and auditor disclosure enforced pre-broadcast'),
     ];
   }
 
@@ -230,10 +268,11 @@ export async function runTui({ adapterName = 'local' } = {}) {
       name: s.walletName, address: s.address,
       handle: s.balances?.confidentialHandle, network: 'BSC Testnet',
       sync: s.sync, gas: s.gas, relayer: s.relayer, adapterLabel: s.adapterLabel,
-      balances: s.balances, deckTitle: titles[s.deck] || 'cipher deck',
+      balances: s.displayBalances || s.balances, deckTitle: titles[s.deck] || 'cipher deck',
       deckLines: deckLines(Math.max(30, deckW - 4)),
       activity: s.activity, selectedActivity: s.selectedActivity,
-      progress: s.progress, status: s.progressLabel, tick: s.tick,
+      progress: s.progress, status: s.progressLabel, tick: s.tick, hover: s.hover,
+      btnFocusId: ['export-seed', 'copy-address', 'export-back'][s.btnFocus % 3],
     };
   }
 
@@ -246,6 +285,21 @@ export async function runTui({ adapterName = 'local' } = {}) {
       if (s.deck === 'balances') s.deck = 'info';
     }
     s.activity = [...(s.adapter.history || [])].reverse();
+    // Count-up: tween displayed balances toward real values in small steps.
+    const target = s.balances || {};
+    const from = s.displayBalances || { public: 0, confidential: 0 };
+    let step = 0;
+    clearInterval(s.countTimer);
+    s.countTimer = setInterval(() => {
+      step += 1;
+      const k = Math.min(1, step / 8);
+      s.displayBalances = { ...target,
+        public: typeof target.public === 'number' ? from.public + (target.public - from.public) * k : target.public,
+        confidential: typeof target.confidential === 'number' ? from.confidential + (target.confidential - from.confidential) * k : target.confidential };
+      if (k >= 1) clearInterval(s.countTimer);
+      if (s.screen === 'main') draw();
+    }, 60);
+    s.countTimer.unref?.();
     draw();
   }
 
@@ -356,7 +410,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   function lockVault() {
     // Wipe everything sensitive / session-scoped before showing unseal.
     s.mnemonic = ''; s.seed = ''; s.password = ''; s.firstPassword = '';
-    s.form = null; s.review = null; s.info = []; s.activity = [];
+    s.form = null; s.review = null; s.info = []; s.activity = []; s.exportSeed = ''; s.exportStage = 'menu'; s.btnFocus = 0;
     s.balances = null; s.selectedActivity = 0; s.error = '';
     s.addressBook = [DEMO_AUDITOR]; s.addressBookSel = 0;
     s.adapter = new LocalDemoAdapter();
@@ -383,6 +437,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         { key: 'action', label: 'Grant/view', value: 'grant' }] },
       leak: { title: 'LEAK-CHECK planned send', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: 'cUSDT' }] },
       settings: { title: 'SETTINGS — RPC / network', fields: [{ key: 'rpc', label: 'RPC URL', value: s.rpcUrl }] },
+      'export-seed': { title: 'EXPORT SEED — confirm passphrase', fields: [{ key: 'passphrase', label: 'Passphrase', value: '', placeholder: 'vault passphrase' }] },
       'addressbook-add': { title: 'ADDRESS BOOK — add recipient', fields: [
         { key: 'recipient', label: 'Address', value: '', placeholder: '0x…' }] },
     };
@@ -401,6 +456,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
         `cUSDCMock  ${ZAMA_BSC_TESTNET.cUSDCMock}`,
         `your addr  ${s.address || '—'}`];
       s.deck = 'info';
+    } else if (action === 'export') {
+      s.deck = 'export'; s.exportStage = 'menu'; s.exportSeed = ''; s.btnFocus = 0;
     } else if (action === 'addressbook') {
       s.deck = 'addressbook';
     } else if (action === 'lock') {
@@ -438,6 +495,14 @@ export async function runTui({ adapterName = 'local' } = {}) {
     const amount = Number(v.amount);
     const action = s.form.action;
     const fail = (msg) => { s.error = msg; draw(); };
+    if (action === 'export-seed') {
+      if (!s.walletFile) return fail('no keystore vault unlocked');
+      try {
+        const w = unlockWallet(s.walletFile, v.passphrase);
+        s.exportSeed = w.mnemonic; s.exportStage = 'seed'; s.deck = 'export'; s.error = '';
+      } catch { return fail('Wrong passphrase — seed stays sealed.'); }
+      return draw();
+    }
     if (action === 'settings') {
       let url;
       try { url = new URL(v.rpc); } catch { return fail('RPC URL is not a valid URL'); }
@@ -562,9 +627,65 @@ export async function runTui({ adapterName = 'local' } = {}) {
     draw();
   }
 
+  function copyText(text) {
+    out.write(`\x1b]52;c;${Buffer.from(text, 'utf8').toString('base64')}\x07`);
+  }
+  function copySeed() {
+    if (!s.mnemonic) return;
+    // OSC 52 clipboard write (Windows Terminal, iTerm2, kitty, tmux passthrough).
+    copyText(s.mnemonic);
+    s.clipboardMsg = 'Seed copied to clipboard — paste only somewhere safe, then clear the clipboard after backup. If paste is empty, your terminal blocked OSC 52: write it down manually.';
+    draw();
+  }
+
+  let animTimer = null;
+  function finishUnseal() {
+    clearInterval(animTimer); animTimer = null;
+    const m = s.pendingMnemonic; s.pendingMnemonic = ''; s.animFrame = 0;
+    return enterMain(m);
+  }
+  function startUnsealAnim(mnemonic) {
+    s.pendingMnemonic = mnemonic; s.password = ''; s.error = ''; s.btnFocus = 0;
+    const small = (out.rows || 24) < 22 || (out.columns || 80) < 60
+      || process.env.FHERMINAL_REDUCED_MOTION === '1';
+    s.screen = 'unsealing';
+    s.animFrame = small ? 8 : 0;
+    draw(true);
+    clearInterval(animTimer);
+    animTimer = setInterval(() => {
+      s.animFrame += 1;
+      if (s.animFrame >= 8) { clearInterval(animTimer); animTimer = setTimeout(finishUnseal, small ? 150 : 120); }
+      else draw();
+    }, small ? 150 : 90);
+    animTimer.unref?.();
+  }
+
+  function startForgotRestore() {
+    // Restore under a fresh vault name: the locked vault file is never
+    // overwritten, and stays usable if the passphrase comes back to mind.
+    const base = (existing[s.unlockIndex]?.name || 'vault').trim() || 'vault';
+    let name = `${base}-restored`;
+    for (let i = 2; listWallets().some((w) => w.file === walletPath(name)); i += 1) name = `${base}-restored-${i}`;
+    s.screen = 'create'; s.mode = 'import'; s.name = name; s.seed = '';
+    s.focus = 2; s.editing = true; s.password = ''; s.error = '';
+    s.returnToUnlock = true;
+    s.status = 'Paste your 12-word seed phrase, then set a new passphrase. Existing vault untouched.';
+    s.statusOk = false;
+    draw();
+  }
+
   async function onKey(key) {
     if (key === '\x03') return quit(); // Ctrl+C in raw mode, any screen
     const esc = key === ESC;
+    if (s.screen === 'unsealing') return finishUnseal();
+    if (s.screen === 'forgot') {
+      if (key === '\x1b[C' || key === '\x1b[D' || key === '\t') s.btnFocus = 1 - (s.btnFocus % 2);
+      else if (key === '\r') {
+        if (s.btnFocus % 2 === 1) { s.screen = 'unlock'; s.btnFocus = 0; syncUnlock(); return draw(); }
+        return startForgotRestore();
+      } else if (esc) { s.screen = 'unlock'; s.btnFocus = 0; syncUnlock(); }
+      return draw();
+    }
     if (s.screen === 'create') {
       if (s.editing) {
         if (key === '\r' || esc) { s.editing = false; syncCreateStatus(); }
@@ -573,8 +694,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
         else s.seed = editText(s.seed, key, 300);
         return draw();
       }
-      if (key === '\x1b[A' || key === 'shift-tab') s.focus = (s.focus + 3) % 4;
-      else if (key === '\x1b[B' || key === '\t') s.focus = (s.focus + 1) % 4;
+      if (key === '\x1b[A' || key === '\x1b[D' || key === 'shift-tab') s.focus = (s.focus + 3) % 4;
+      else if (key === '\x1b[B' || key === '\x1b[C' || key === '\t') s.focus = (s.focus + 1) % 4;
       else if (esc || key === 'q') {
         if (s.returnToUnlock && existing.length) {
           s.returnToUnlock = false; s.screen = 'unlock'; syncUnlock(); return draw();
@@ -595,7 +716,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       syncCreateStatus(); return draw();
     }
     if (s.screen === 'mode') {
-      if (key === '\x1b[A' || key === '\x1b[B' || key === '\t' || key === 'shift-tab') s.modeIndex = 1 - s.modeIndex;
+      if (['\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', '\t', 'shift-tab'].includes(key)) s.modeIndex = 1 - s.modeIndex;
       else if (esc) s.screen = 'create';
       else if (key === '\r') { s.mode = s.modeIndex ? 'import' : 'new'; s.screen = 'create'; syncCreateStatus(); }
       return draw();
@@ -607,10 +728,19 @@ export async function runTui({ adapterName = 'local' } = {}) {
         s.screen = 'create'; s.confirm = false; s.firstPassword = '';
         return draw();
       }
+      if (s.screen === 'unlock' && key === '\x06') { // Ctrl+F: forgot passphrase
+        s.password = ''; s.error = ''; s.screen = 'forgot';
+        return draw();
+      }
       if (s.screen === 'unlock' && key === '\x0e') { // Ctrl+N: create another vault
         s.screen = 'create'; s.mode = 'new'; s.name = ''; s.seed = '';
         s.focus = 0; s.editing = false; s.password = ''; s.error = '';
         s.returnToUnlock = true; syncCreateStatus();
+        return draw();
+      }
+      if (key === '\x1b[C' || key === '\x1b[D') {
+        const n = s.screen === 'unlock' ? 3 : 2;
+        s.btnFocus = (s.btnFocus + (key === '\x1b[C' ? 1 : n - 1)) % n;
         return draw();
       }
       if (s.screen === 'unlock' && existing.length > 1
@@ -621,13 +751,17 @@ export async function runTui({ adapterName = 'local' } = {}) {
         return draw();
       }
       if (key === '\r') {
+        const ids = s.screen === 'unlock' ? ['unseal', 'forgot', 'back'] : ['seal', 'back'];
+        const focused = ids[s.btnFocus % ids.length];
+        if (focused === 'forgot') { s.password = ''; s.error = ''; s.btnFocus = 0; s.screen = 'forgot'; return draw(); }
+        if (focused === 'back') return onKey(ESC);
         if (s.screen === 'unlock') {
           const wallet = existing[s.unlockIndex];
           if (!wallet) { s.error = 'No vault found.'; return draw(); }
           try {
             const w = unlockWallet(wallet.file, s.password);
             s.walletName = w.name; s.address = w.address; s.walletFile = wallet.file;
-            return enterMain(w.mnemonic);
+            return startUnsealAnim(w.mnemonic);
           } catch (e) {
             s.error = /^malformed/.test(e.message)
               ? 'Vault file is malformed — cannot unseal.'
@@ -646,16 +780,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return draw();
     }
     if (s.screen === 'seed') {
-      // Deliberately Enter-only (plus Ctrl+C): the seed must be acknowledged.
-      if (key === '\r') { const m = s.mnemonic; s.mnemonic = ''; return enterMain(m); }
+      // Enter acknowledges; 'c' copies via OSC 52. Seed never logged.
+      if (key === 'c' || key === 'C') return copySeed();
+      if (key === '\x1b[C' || key === '\x1b[D') { s.btnFocus = 1 - (s.btnFocus % 2); s.hover = s.btnFocus ? 'copy-seed' : null; return draw(); }
+      if (key === '\r') { if (s.btnFocus % 2 === 1) return copySeed(); const m = s.mnemonic; s.mnemonic = ''; s.clipboardMsg = ''; s.btnFocus = 0; return enterMain(m); }
       return;
     }
     // main screen
+    if (s.deck === 'exit') {
+      if (key === 'y' || key === 'Y') return quit();
+      if (key === 'n' || key === 'N' || esc) { s.deck = s.prevDeck || 'balances'; return draw(); }
+      if (key === '\x1b[C' || key === '\x1b[D' || key === '\t') s.btnFocus = 1 - (s.btnFocus % 2);
+      else if (key === '\r') {
+        if (s.btnFocus % 2 === 0) return quit();
+        s.deck = s.prevDeck || 'balances';
+      }
+      return draw();
+    }
     if (s.deck === 'form') {
       const f = s.form.fields[s.form.focus];
-      if (esc) { s.deck = s.form.action === 'addressbook-add' ? 'addressbook' : 'palette'; s.error = ''; }
-      else if (key === '\x1b[A' || key === 'shift-tab') s.form.focus = (s.form.focus + s.form.fields.length - 1) % s.form.fields.length;
-      else if (key === '\x1b[B' || key === '\t') s.form.focus = (s.form.focus + 1) % s.form.fields.length;
+      if (esc) { s.deck = s.form.action === 'addressbook-add' ? 'addressbook' : s.form.action === 'export-seed' ? 'export' : 'palette'; s.error = ''; }
+      else if (key === '\x1b[A' || key === '\x1b[D' || key === 'shift-tab') s.form.focus = (s.form.focus + s.form.fields.length - 1) % s.form.fields.length;
+      else if (key === '\x1b[B' || key === '\x1b[C' || key === '\t') s.form.focus = (s.form.focus + 1) % s.form.fields.length;
       else if (key === 'home' || key === 'pageup') s.form.focus = 0;
       else if (key === 'end' || key === 'pagedown') s.form.focus = s.form.fields.length - 1;
       else if (key === '\r') {
@@ -666,9 +812,19 @@ export async function runTui({ adapterName = 'local' } = {}) {
     }
     if (s.deck === 'palette') {
       const n = PALETTE_FLAT.length;
-      if (esc) s.deck = 'balances';
-      else if (key === '\x1b[B' || key === '\x1b[C' || key === 'j') s.paletteSel = (s.paletteSel + 1) % n;
-      else if (key === '\x1b[A' || key === '\x1b[D' || key === 'k') s.paletteSel = (s.paletteSel + n - 1) % n;
+      if (esc || key === 'b') s.deck = 'balances';
+      else if (['\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', 'j', 'k'].includes(key)) {
+        // Grid focus: left/right within the group row (wrap), up/down
+        // between groups keeping the column (clamped, wrap at ends).
+        const rows = PALETTE_GROUPS.map((g) => g.actions.length);
+        let row = 0; let col = s.paletteSel;
+        while (col >= rows[row]) { col -= rows[row]; row += 1; }
+        if (key === '\x1b[C') col = (col + 1) % rows[row];
+        else if (key === '\x1b[D') col = (col + rows[row] - 1) % rows[row];
+        else if (key === '\x1b[B' || key === 'j') { row = (row + 1) % rows.length; col = Math.min(col, rows[row] - 1); }
+        else { row = (row + rows.length - 1) % rows.length; col = Math.min(col, rows[row] - 1); }
+        s.paletteSel = rows.slice(0, row).reduce((a, b) => a + b, 0) + col;
+      }
       else if (key === 'home' || key === 'pageup') s.paletteSel = 0;
       else if (key === 'end' || key === 'pagedown') s.paletteSel = n - 1;
       else if (key === '\r') return startForm(PALETTE_FLAT[s.paletteSel].id);
@@ -676,8 +832,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
     }
     if (s.deck === 'addressbook') {
       if (esc) s.deck = 'palette';
-      else if (key === '\x1b[B' || key === 'j') s.addressBookSel = Math.min(s.addressBookSel + 1, s.addressBook.length - 1);
-      else if (key === '\x1b[A' || key === 'k') s.addressBookSel = Math.max(0, s.addressBookSel - 1);
+      else if (key === 'b') s.deck = 'balances';
+      else if (key === '\x1b[B' || key === '\x1b[C' || key === 'j') s.addressBookSel = Math.min(s.addressBookSel + 1, s.addressBook.length - 1);
+      else if (key === '\x1b[A' || key === '\x1b[D' || key === 'k') s.addressBookSel = Math.max(0, s.addressBookSel - 1);
       else if (key === 'a') return startForm('addressbook-add');
       else if (key === '\r') {
         startForm('send');
@@ -687,25 +844,44 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return draw();
     }
     if (s.deck === 'review') {
-      if (esc) s.deck = 'form';
-      else if (key === '\r') return executeReview();
+      if (key === '\x1b[C' || key === '\x1b[D') s.btnFocus = 1 - (s.btnFocus % 2);
+      else if (esc || key === 'b') { s.deck = 'form'; s.btnFocus = 0; }
+      else if (key === '\r') { if (s.btnFocus % 2 === 1) { s.deck = 'form'; s.btnFocus = 0; } else return executeReview(); }
+      return draw();
+    }
+    if (s.deck === 'export') {
+      const ids = s.exportStage === 'seed' ? ['copy-export-seed', 'export-back'] : ['export-seed', 'copy-address', 'export-back'];
+      if (key === '\x1b[C' || key === '\x1b[B' || key === '\t') s.btnFocus = (s.btnFocus + 1) % ids.length;
+      else if (key === '\x1b[D' || key === '\x1b[A' || key === 'shift-tab') s.btnFocus = (s.btnFocus + ids.length - 1) % ids.length;
+      else if (esc || key === 'b') { s.deck = 'palette'; s.exportSeed = ''; s.exportStage = 'menu'; }
+      else if (key === 'e' && s.exportStage !== 'seed') return startForm('export-seed');
+      else if (key === 'c') {
+        if (s.exportStage === 'seed' && s.exportSeed) copyText(s.exportSeed);
+        else if (s.address) copyText(s.address);
+      } else if (key === '\r') {
+        const id = ids[s.btnFocus % ids.length];
+        if (id === 'export-seed') return startForm('export-seed');
+        if (id === 'copy-address' && s.address) copyText(s.address);
+        if (id === 'copy-export-seed' && s.exportSeed) copyText(s.exportSeed);
+        if (id === 'export-back') { s.deck = 'palette'; s.exportSeed = ''; s.exportStage = 'menu'; }
+      }
       return draw();
     }
     if (s.deck === 'info') {
       if (esc || key === 'b') s.deck = 'balances';
       else if (key === ':') s.deck = 'palette';
-      else if (key === 'q') return quit();
+      else if (key === 'q') { s.prevDeck = 'info'; s.deck = 'exit'; s.btnFocus = 1; }
       else if (key === 'l') return startForm('lock');
       return draw();
     }
     // balances deck
-    if (key === 'q') return quit();
-    if (key === ':') s.deck = 'palette';
+    if (key === 'q') { s.prevDeck = 'balances'; s.deck = 'exit'; s.btnFocus = 1; return draw(); }
+    if (key === ':' || key === '\x1b[C') s.deck = 'palette';
     else if (key === 'u') { s.paletteSel = PALETTE_FLAT.findIndex((a) => a.id === 'settings'); s.deck = 'palette'; }
     else if (key === 'l') return startForm('lock');
     else if (key === 'b' || key === 'v' || esc) s.deck = 'balances';
-    else if (key === '\x1b[B' || key === 'j') s.selectedActivity = Math.min(s.selectedActivity + 1, Math.max(0, s.activity.length - 1));
-    else if (key === '\x1b[A' || key === 'k') s.selectedActivity = Math.max(0, s.selectedActivity - 1);
+    else if ((key === '\x1b[B' || key === 'j') && s.activity.length) s.selectedActivity = (s.selectedActivity + 1) % s.activity.length;
+    else if ((key === '\x1b[A' || key === 'k') && s.activity.length) s.selectedActivity = (s.selectedActivity + s.activity.length - 1) % s.activity.length;
     else if (key === '\r' && s.activity[s.selectedActivity]) {
       const a = s.activity[s.selectedActivity];
       s.info = ['LEDGER TRAIL', '', `type     ${a.type}`, `amount   ${a.amount}`, `status   ${a.status}`,
@@ -715,18 +891,103 @@ export async function runTui({ adapterName = 'local' } = {}) {
     draw();
   }
 
+  // Mouse: hit-test the labels actually painted in the last frame, so
+  // coordinates always match what the user sees at any terminal size.
+  function clickTargets() {
+    const T = [];
+    const add = (id, label) => T.push({ id, label });
+    if (s.screen === 'unlock') { add('unseal', '[ Unseal ]'); add('forgot', '[ Forgot passphrase ]'); add('back', '[ Back ]'); }
+    else if (s.screen === 'password') { add('seal', '[ Seal vault ]'); add('back', '[ Back ]'); }
+    else if (s.screen === 'forgot') { add('restore-seed', '[ Restore from seed ]'); add('back', '[ Back ]'); }
+    else if (s.screen === 'create') {
+      add('focus0', 'Vault path'); add('focus1', 'Vault name'); add('focus2', 'Seed phrase');
+      add('go', s.mode === 'import' ? '▸ Restore vault' : '▸ Forge vault');
+    } else if (s.screen === 'mode') {
+      add('mode0', 'Forge a new vault'); add('mode1', 'Restore from an existing seed phrase');
+    } else if (s.screen === 'seed') { add('copy-seed', '[ Copy seed ]'); add('seed-ok', 'Press Enter when written down'); }
+    else if (s.screen === 'main') {
+      if (s.deck === 'palette') PALETTE_FLAT.forEach((a) => add(`palette:${a.id}`, a.label));
+      else if (s.deck === 'review') { add('confirm', 'Enter confirm'); add('back', 'Esc cancel'); add('back', 'Esc back'); }
+      else if (s.deck === 'form' && s.form) s.form.fields.forEach((f, i) => add(`field:${i}`, f.label));
+      else if (s.deck === 'addressbook') s.addressBook.forEach((a, i) => add(`addr:${i}`, a));
+      else if (s.deck === 'exit') { add('exit-y', '[ y Yes ]'); add('exit-n', '[ n No ]'); }
+      else if (s.deck === 'export') {
+        add('export-seed', '[ Export seed ]'); add('copy-address', '[ Copy address ]');
+        add('copy-export-seed', '[ Copy seed ]'); add('export-back', '[ Back ]');
+      } else if (s.deck === 'info') { add('back', 'Esc back'); add('palette-open', ': command deck'); }
+      else { add('palette-open', ': command deck'); add('palette-open', ': deck'); }
+    }
+    return T;
+  }
+  function hitTest(x, y) {
+    if (!lastFrame) return null;
+    const line = stripAnsi(lastFrame.split('\n')[y - 1] || '');
+    for (const t of clickTargets()) {
+      const at = line.indexOf(t.label);
+      if (at === -1) continue;
+      const start = visLen(line.slice(0, at)) + 1;
+      if (x >= start - 1 && x <= start + visLen(t.label)) return t.id;
+    }
+    return null;
+  }
+  async function onMouse(m) {
+    const motion = (m.button & 32) !== 0;
+    const id = hitTest(m.x, m.y);
+    if (motion) { // hover (1003): highlight / preselect, never activate
+      if (id !== s.hover) {
+        s.hover = id;
+        if (id?.startsWith('palette:')) s.paletteSel = PALETTE_FLAT.findIndex((a) => `palette:${a.id}` === id);
+        if (id?.startsWith('focus')) s.focus = Number(id.slice(5));
+        if (id?.startsWith('mode')) s.modeIndex = Number(id.slice(4));
+        if (id?.startsWith('field:') && s.form) s.form.focus = Number(id.slice(6));
+        if (id?.startsWith('addr:')) s.addressBookSel = Number(id.slice(5));
+        const btnIds = s.screen === 'unlock' ? ['unseal', 'forgot', 'back']
+          : s.screen === 'password' ? ['seal', 'back']
+          : s.screen === 'forgot' ? ['restore-seed', 'back']
+          : s.deck === 'exit' ? ['exit-y', 'exit-n']
+          : s.deck === 'export' ? ['export-seed', 'copy-address', 'export-back'] : [];
+        if (btnIds.includes(id)) s.btnFocus = btnIds.indexOf(id);
+        draw();
+      }
+      return;
+    }
+    if (!m.press || (m.button & 3) !== 0 || !id) return; // left press only
+    s.hover = id;
+    if (id === 'copy-seed') return copySeed();
+    if (id === 'exit-y') return quit();
+    if (id === 'exit-n') { s.deck = s.prevDeck || 'balances'; return draw(); }
+    if (id === 'export-seed') return startForm('export-seed');
+    if (id === 'copy-address') { if (s.address) copyText(s.address); return draw(); }
+    if (id === 'copy-export-seed') { if (s.exportSeed) copyText(s.exportSeed); return draw(); }
+    if (id === 'export-back') { s.deck = 'palette'; s.exportSeed = ''; s.exportStage = 'menu'; return draw(); }
+    if (id === 'unseal' || id === 'seal' || id === 'seed-ok' || id === 'confirm') return onKey('\r');
+    if (id === 'back') return onKey(ESC);
+    if (id === 'forgot') { s.password = ''; s.error = ''; s.screen = 'forgot'; return draw(); }
+    if (id === 'restore-seed') return startForgotRestore();
+    if (id.startsWith('focus')) { s.focus = Number(id.slice(5)); s.editing = false; return onKey('\r'); }
+    if (id === 'go') { s.focus = 3; s.editing = false; return onKey('\r'); }
+    if (id.startsWith('mode')) { s.modeIndex = Number(id.slice(4)); return onKey('\r'); }
+    if (id.startsWith('palette:')) {
+      s.paletteSel = PALETTE_FLAT.findIndex((a) => `palette:${a.id}` === id);
+      return startForm(PALETTE_FLAT[s.paletteSel].id);
+    }
+    if (id === 'palette-open') { s.deck = 'palette'; return draw(); }
+    if (id.startsWith('field:')) { s.form.focus = Number(id.slice(6)); return draw(); }
+    if (id.startsWith('addr:')) { s.addressBookSel = Number(id.slice(5)); return onKey('\r'); }
+  }
+
   let done;
   const finished = new Promise((res) => { done = res; });
   function quit() {
     if (quitting) return;
     quitting = true;
-    clearInterval(rain);
+    clearInterval(rain); clearInterval(animTimer); clearTimeout(animTimer);
     clearTimeout(escTimer);
     gasAbort?.abort();
     process.stdin.setRawMode?.(false);
     // Leave alternate screen, restore cursor + bracketed paste, then print
     // the bye line on the user's original screen (scrollback untouched).
-    out.write('\x1b[?2004l\x1b[?25h\x1b[?1049lVault sealed. Amounts encrypted, addresses honest. Bye.\n');
+    out.write('\x1b[?1003l\x1b[?1006l\x1b[?1000l\x1b[?2004l\x1b[?25h\x1b[?1049lVault sealed. Amounts encrypted, addresses honest. Bye.\n');
     done();
   }
   const onSignal = () => quit();
@@ -734,7 +995,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   process.once('SIGTERM', onSignal);
   // Enter alternate screen buffer + hide cursor + bracketed paste + clear.
   // Windows Terminal and modern cmd (conhost VT) both support this.
-  out.write('\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[H\x1b[2J');
+  out.write('\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1000h\x1b[?1003h\x1b[?1006h\x1b[H\x1b[2J');
   process.stdin.setRawMode?.(true);
   process.stdin.resume();
   process.stdin.setEncoding('utf8');
@@ -749,7 +1010,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       for (const k of keys) {
         if (quitting) return;
         try {
-          if (k && typeof k === 'object') onPaste(k.paste);
+          if (k && typeof k === 'object' && k.mouse) await onMouse(k.mouse);
+          else if (k && typeof k === 'object') onPaste(k.paste);
           else await onKey(k);
         } catch (e) {
           // A handler bug must not kill the terminal in raw/alt mode.
@@ -778,7 +1040,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   // draw() dedupes identical frames, so the tick can never stack/scroll.
   const rain = setInterval(() => {
     const roomy = (out.rows || 24) >= 28 && (out.columns || 80) >= 78;
-    if (roomy && ['create', 'mode', 'password', 'unlock', 'seed'].includes(s.screen)) { s.tick += 1; draw(); }
+    if (roomy && ['create', 'mode', 'password', 'unlock', 'forgot', 'seed', 'main'].includes(s.screen)) { s.tick += 1; draw(); }
   }, 600);
   rain.unref?.();
   draw(true);

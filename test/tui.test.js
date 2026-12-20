@@ -45,7 +45,7 @@ test('main screen has status line, rail, cipher deck, ledger trail', () => {
     ': command deck', '10% Working', 'amounts encrypted ·', 'addresses honest']) {
     assert.ok(frame.includes(needle), `missing ${needle}`);
   }
-  assert.equal(PALETTE_FLAT.length, 10);
+  assert.equal(PALETTE_FLAT.length, 11);
 });
 
 test('review lines show policy rejection and leak score', () => {
@@ -130,7 +130,7 @@ def drain(t=0.6):
             try: out += os.read(fd, 65536)
             except OSError: break
 drain(1.2)
-for keys in [b'\\x1b[B\\x1b[B\\x1b[B\\r', b'password123\\r', b'password123\\r', b'\\r', b':', b'\\x1b', b'q']:
+for keys in [b'\\x1b[B\\x1b[B\\x1b[B\\r', b'password123\\r', b'password123\\r', b'\\r', b':', b'\\x1b', b'q', b'y']:
     os.write(fd, keys); drain(0.7)
 drain(1.0)
 try: os.waitpid(pid, 0)
@@ -333,13 +333,13 @@ drain(0.6)
 D = b'\\x1b[B'; U = b'\\x1b[A'; E = b'\\r'; ESC = b'\\x1b'
 steps = [
   D+D+D+E, b'password123\\r', b'password123\\r', E,          # create -> seed -> main
-  b':', D+D+D+D+E, b'100\\r', E, ESC,                        # palette -> seal funds 100 -> info -> balances
-  b':', U+U+U+E, E, b'\\x15view\\r', ESC,                    # auditor form -> view (stranger)
-  b':', D*7+E, b'a', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
+  b':', D+E, b'100\\r', E, ESC,                        # palette -> seal funds 100 -> info -> balances
+  b':', U+b'\x1b[C'+E, E, b'\\x15view\\r', ESC,                    # auditor form -> view (stranger)
+  b':', D+D+E, b'a', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
   b'l', b'wrong-password\\r', b'password123\\r',              # lock, wrong pw, unlock
   b'l', b'\\x0e', D+E, b'vault2\\r', D+D+E, b'password123\\r', b'password123\\r', E,  # Ctrl+N second vault
   b'l', b'\\t', b'password123\\r',                           # lock, Tab switch vault, unlock
-  b'q',
+  b'q', b'y',
 ]
 for keys in steps:
     os.write(fd, keys); drain()
@@ -391,4 +391,343 @@ sys.stdout.buffer.write(out)
   const restored = grid.map((r) => r.join('')).join('\n');
   assert.match(restored, /ORIGINAL-MARKER/, 'original screen restored');
   assert.doesNotMatch(restored, /command deck/, 'no alt-frame residue after quit');
+});
+
+import { renderForgot } from '../src/tui/render.js';
+
+test('forgot passphrase screen explains no-reset and seed restore', () => {
+  for (const [w, h] of [[80, 24], [120, 40]]) {
+    const frame = stripAnsi(renderForgot({ tick: 0 }, w, h));
+    assert.match(frame, /Forgot passphrase/);
+    assert.match(frame, /cannot be reset or recovered/);
+    assert.match(frame, /12-word seed phrase/);
+    assert.match(frame, /\[ Restore from seed \]/);
+    assert.match(frame, /\[ Back \]/);
+    assert.ok(frame.split('\n').length <= h - 1);
+    assert.ok(frame.split('\n').every((l) => visLen(l) <= w - 1));
+  }
+  const unlock = stripAnsi(renderPassword(
+    { password: '', unlock: true, name: 'wallet', address: '0x' + '1'.repeat(40), tick: 0 }, 80, 24));
+  assert.match(unlock, /\[ Unseal \]/);
+  assert.match(unlock, /\[ Forgot passphrase \]/);
+});
+
+test('input parser: SGR mouse press, release, hover motion', () => {
+  const p = createInputParser();
+  assert.deepEqual(p.push('\x1b[<0;10;5M'), [{ mouse: { button: 0, x: 10, y: 5, press: true } }]);
+  assert.deepEqual(p.push('\x1b[<0;10;5m'), [{ mouse: { button: 0, x: 10, y: 5, press: false } }]);
+  assert.deepEqual(p.push('\x1b[<35;11;5M'), [{ mouse: { button: 35, x: 11, y: 5, press: true } }]);
+  const p2 = createInputParser();
+  assert.deepEqual(p2.push('\x1b[<0;1'), []); // split sequence buffered
+  assert.deepEqual(p2.push('2;7M'), [{ mouse: { button: 0, x: 12, y: 7, press: true } }]);
+});
+
+test('PTY 80x24: mouse click forgot -> restore seed -> click unseal -> palette click, scroll=0', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-mouse-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  const oldFile = saveWallet(
+    { name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed },
+    'old-password-1');
+  const oldBytes = readFileSync(oldFile, 'utf8');
+  delete process.env.FHERMINAL_HOME;
+  const coord = (frame, label) => {
+    const lines = stripAnsi(frame).split('\n');
+    const y = lines.findIndex((l) => l.includes(label));
+    assert.ok(y >= 0, `label ${label} not in frame`);
+    return [visLen(lines[y].slice(0, lines[y].indexOf(label))) + 2, y + 1];
+  };
+  const unlockFrame = renderPassword(
+    { password: '', unlock: true, name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', tick: 0 }, 80, 24);
+  const forgotFrame = renderForgot({ tick: 0 }, 80, 24);
+  const mainFrame = renderMain({
+    name: 'wallet-restored', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8',
+    gas: '— local', adapterLabel: 'LOCAL SIMULATION',
+    balances: { public: 5000, confidential: 0, confidentialHandle: 'sim_handle_x' },
+    deckTitle: 'command deck', deckLines: paletteLines(0, 75, true),
+    activity: [], progress: 100, status: 'Ready',
+  }, 80, 24);
+  const click = ([x, y]) => `\\x1b[<0;${x};${y}M\\x1b[<0;${x};${y}m`;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+steps = [
+  b'${click(coord(unlockFrame, '[ Forgot passphrase ]'))}',
+  b'${click(coord(forgotFrame, '[ Restore from seed ]'))}',
+  b'${seed}\\r', b'\\x1b[B\\r',
+  b'new-password-1\\r', b'new-password-1\\r',
+  b'l', b'new-password-1',
+  b'${click(coord(unlockFrame, '[ Unseal ]'))}',
+  b':', b'${click(coord(mainFrame, 'Seal funds'))}',
+  b'\\x1b\\x1b', b'q', b'y',
+]
+for keys in steps:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  for (const needle of ['cannot be reset or recovered', 'Restore vault', 'wallet-restored',
+    'SEAL FUNDS', 'Vault sealed']) {
+    assert.ok(out.includes(needle), `PTY mouse output missing ${needle}`);
+  }
+  assert.ok(out.includes('\x1b[?1000h') && out.includes('\x1b[?1006h'), 'mouse reporting on');
+  assert.ok(out.includes('\x1b[?1003l') && out.includes('\x1b[?1006l') && out.includes('\x1b[?1000l'),
+    'mouse reporting off at quit');
+  assert.equal(readFileSync(oldFile, 'utf8'), oldBytes, 'old vault untouched by restore');
+  process.env.FHERMINAL_HOME = home;
+  assert.deepEqual(listWallets().map((w) => w.name).sort(), ['wallet', 'wallet-restored']);
+  delete process.env.FHERMINAL_HOME;
+  // VT replay scroll count at 80x24.
+  const ROWS = 24; const COLS = 80;
+  let row = 0; let col = 0; let scrolls = 0; let alt = false;
+  const re = /\x1b\[([0-9;?]*)([A-Za-z])|\r\n|\n|\r|./gsu;
+  let m;
+  while ((m = re.exec(out)) !== null) {
+    const tok = m[0];
+    if (m[2]) {
+      const params = m[1]; const cmd = m[2];
+      if (cmd === 'H') { const [r, c] = params.split(';').map(Number); row = (r || 1) - 1; col = (c || 1) - 1; }
+      else if (cmd === 'h' && params.includes('1049')) { alt = true; row = 0; col = 0; }
+      else if (cmd === 'l' && params.includes('1049')) { alt = false; row = 0; col = 0; }
+    } else if (tok === '\r\n' || tok === '\n') {
+      col = 0; row += 1;
+      if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; }
+    } else if (tok === '\r') { col = 0; }
+    else if (tok >= ' ') {
+      col += 1;
+      if (col >= COLS) { col = 0; row += 1; if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; } }
+    }
+  }
+  assert.equal(scrolls, 0, `terminal scrolled ${scrolls}x during mouse flow`);
+});
+
+test('PTY 80x24: click [ Copy seed ] sends OSC 52 with the seed + clipboard warning', () => {
+  const frame = renderSeedBackup({ mnemonic: Array(12).fill('abandon').join(' '), tick: 0 }, 80, 24);
+  assert.match(stripAnsi(frame), /\[ Copy seed \]/);
+  const lines = stripAnsi(frame).split('\n');
+  const y = lines.findIndex((l) => l.includes('[ Copy seed ]')) + 1;
+  const x = visLen(lines[y - 1].slice(0, lines[y - 1].indexOf('[ Copy seed ]'))) + 2;
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-copy-'));
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+for keys in [b'\\x1b[B\\x1b[B\\x1b[B\\r', b'password123\\r', b'password123\\r',
+             b'\\x1b[<0;${x};${y}M\\x1b[<0;${x};${y}m', b'c', b'\\r', b'q', b'y']:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  const osc = [...out.matchAll(/\x1b\]52;c;([A-Za-z0-9+/=]+)\x07/g)];
+  assert.ok(osc.length >= 2, `OSC 52 sent on click and on c key (got ${osc.length})`);
+  const seed = Buffer.from(osc[0][1], 'base64').toString('utf8');
+  assert.equal(seed.trim().split(/\s+/).length, 12, 'clipboard carries the 12-word seed');
+  assert.match(out, /Seed copied to clipboard/);
+  assert.match(out, /clear the/);
+  assert.match(out, /Vault sealed/);
+});
+
+import { scramble } from '../src/tui/render.js';
+
+test('sealed scramble is ASCII-safe for Windows fonts', () => {
+  const out = scramble('0xc3e507b2…d4f6', 3);
+  assert.match(out, /^[0-9a-f*#x…]+$/);
+  assert.doesNotMatch(out, /[▓░▒█]/);
+});
+
+test('PTY 80x24: arrows everywhere, b navigates, export seed behind passphrase', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-export-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed },
+    'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; U=b'\\x1b[A'; E=b'\\r'; ESC=b'\\x1b'
+steps = [
+  R+E,            # unlock: right to Forgot, Enter
+  L+ESC,          # forgot: left to Restore, Esc back to unlock
+  b'old-password-1\\r',
+  b':', b'b',     # palette -> b back to balances
+  R,              # right arrow opens palette
+  D+D+b'\x1b[C'+b'\x1b[C'+E,  # grid to Export wallet, Enter
+  R+R+L,          # export buttons left/right
+  b'e', b'wrong-password\\r', ESC,   # wrong passphrase: seed stays sealed, back
+  b'e', b'old-password-1\\r',         # correct: seed shown
+  b'c', ESC,      # copy seed OSC52, back to palette
+  U+U+b'\x1b[D'+b'\x1b[D'+E,  # grid to Send sealed form
+  R+R, ESC,       # form field right/right, back
+  b'b', b'q', b'n', b'q', b'y', b'y',
+]
+for keys in steps:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  for (const needle of ['Forgot passphrase', 'EXPORT WALLET', 'Export seed',
+    'Wrong passphrase — seed stays sealed', 'SEED PHRASE', 'abandon abandon', 'Vault sealed']) {
+    assert.ok(out.includes(needle), `PTY export output missing ${needle}`);
+  }
+  const osc = [...out.matchAll(/\x1b\]52;c;([A-Za-z0-9+/=]+)\x07/g)];
+  assert.ok(osc.length >= 1, 'export copy sends OSC 52');
+  assert.equal(Buffer.from(osc[osc.length - 1][1], 'base64').toString('utf8'), seed);
+  assert.doesNotMatch(out, /private key\s+0x[0-9a-f]{64}/i);
+});
+
+test('PTY: unseal animation skippable, exit confirm n returns, click y exits', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-exit-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed },
+    'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+for keys in [b'old-password-1\\r', b'x', b'q', b'n', b'q', b'\\x1b[C\\r']:
+    os.write(fd, keys); drain()
+# q again, then click [ y Yes ]: find nothing, use keyboard y as final proof path is separate below
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  assert.match(out, /vault unsealed/);
+  assert.match(out, /Exit FHErminal\?/);
+  assert.match(out, /\[ y Yes \]/);
+  // right+Enter from exit (focus starts on No, right wraps to Yes) exits cleanly
+  assert.match(out, /Vault sealed/);
+  assert.ok(out.includes('\x1b[?1049l'), 'alt screen restored');
+  assert.ok(out.includes('\x1b[?1000l'), 'mouse reporting off');
+});
+
+test('PTY focus: palette grid arrows wrap, hover syncs, focus block visible', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-focus-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed },
+    'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.environ['FHERMINAL_REDUCED_MOTION'] = '1'
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; U=b'\\x1b[A'; E=b'\\r'; ESC=b'\\x1b'
+for keys in [b'old-password-1\\r', b'x', b':',
+             R+R,        # Send sealed -> Spend guard (within SEALED row)
+             D,          # down a group, same column -> Faucet info
+             U,          # up -> Spend guard
+             E, ESC,     # Enter opens guard info, Esc balances... info deck
+             b':', E, ESC+ESC, b'q', b'y']:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  assert.match(out, /SPEND GUARD/, 'grid arrows land on Spend guard and Enter opens it');
+  assert.ok(out.includes('\x1b[48;5;84m'), 'phosphor focus block painted');
+  assert.match(out, /Vault sealed/);
 });

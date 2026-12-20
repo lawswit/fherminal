@@ -289,6 +289,25 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
 .pop.mx-focus .win-bar{background:linear-gradient(90deg,rgba(87,227,137,.13),#0d120d 60%)}
 @media(hover:none),(pointer:coarse){.mx-ring,.mx-trail,.mx-spot{display:none!important}.hero{cursor:auto}}
 @media(prefers-reduced-motion:reduce){.mx-ring,.mx-trail,.mx-spot{display:none!important}.hero{cursor:auto}}
+
+/* live testnet mode */
+.mode-bar{display:flex;gap:8px;padding:10px 16px;border-bottom:1px dashed var(--line);font-family:var(--mono);flex-wrap:wrap;align-items:center;background:#0a0f0a}
+.mode-bar button{font-family:var(--mono);font-size:12.5px;padding:7px 14px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--muted);cursor:pointer}
+.mode-bar button[aria-selected="true"]{color:#06130a;background:var(--green);border-color:var(--green);font-weight:700}
+.mode-bar button.live-tab[aria-selected="true"]{background:var(--amber);border-color:var(--amber)}
+.mode-bar .mode-warn{font-size:11.5px;color:var(--amber)}
+#live-pane{padding:20px;font-family:var(--mono);overflow-y:auto;min-height:0}
+#live-pane[hidden]{display:none}
+.live-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.live-row button{font-family:var(--mono);font-size:13px;padding:9px 13px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer}
+.live-row button::before{content:"$ ";color:var(--amber)}
+.live-row button:hover:not(:disabled){border-color:var(--amber);color:var(--amber)}
+.live-row button:disabled{opacity:.35;cursor:not-allowed}
+.live-row input{font-family:var(--mono);background:#070a07;border:1px solid var(--line2);border-radius:6px;color:var(--text);padding:9px 11px;width:110px}
+#live-log{background:#070a07;border:1px solid var(--line);border-radius:8px;padding:14px;font-size:12.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow-y:auto;color:var(--muted)}
+#live-log .g{color:var(--green)}#live-log .a{color:var(--amber)}#live-log .r{color:#ff6b5e}
+#live-log a{color:var(--green)}
+.live-bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
 </style>
 </head>
 <body>
@@ -405,7 +424,7 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
       confidential token). Addresses, timing, and wrap/unshield events remain
       public. FHErminal never claims sender or recipient hiding.</p></details>
     <details><summary>is-the-demo-real</summary>
-      <p>The interactive demo is a labeled local simulation of the same tested
+      <p>The demo has two modes: a labeled local simulation, and a live BSC testnet mode where your own wallet signs mint, shield, decrypt, and unshield transactions (browser path NOT VERIFIED until tested with a real wallet). The simulation mirrors the same tested
       policy and leak-check core. The chain proof is separate and real — see
       the verify log above with live transaction links.</p></details>
     <details><summary>can-an-auditor-spend</summary>
@@ -495,6 +514,11 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
             <span class="win-title"><b>fherminal</b> — demo · LOCAL SIMULATION</span>
             <span>[GUARD ARMED]</span>
           </div>
+          <div class="mode-bar" role="tablist" aria-label="Demo mode">
+            <button type="button" role="tab" id="tab-sim" aria-selected="true">SIMULATION</button>
+            <button type="button" role="tab" id="tab-live" class="live-tab" aria-selected="false">LIVE TESTNET</button>
+            <span class="mode-warn">testnet only · your wallet signs every tx · no keys on this page</span>
+          </div>
           <div class="demo-grid win-body" style="padding:0">
             <div class="demo-side">
               <div class="balances">
@@ -514,6 +538,30 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
               Policy: per-tx cap 250 · daily 1000 · audit above 100.</p>
             </div>
             <div class="term" id="term" aria-live="polite"></div>
+          </div>
+          <div id="live-pane" hidden>
+            <p class="note" style="margin-top:0"><b style="color:var(--amber)">LIVE · BSC TESTNET (chain 97).</b>
+            Connect your own wallet, mint test USDCMock, shield it into the
+            confidential balance, and decrypt your balance with Zama FHE.
+            Every transaction is signed in your wallet. Browser path
+            NOT VERIFIED until tested with a real wallet.</p>
+            <div class="live-row">
+              <button id="live-connect" type="button">connect wallet</button>
+              <span id="live-addr" class="dim">not connected</span>
+              <span id="live-tbnb" class="dim"></span>
+            </div>
+            <div class="live-bal">
+              <div class="bal"><div class="label">Public USDCMock</div><div class="value" id="live-pub">—</div></div>
+              <div class="bal conf"><div class="label">Confidential cUSDCMock</div><div class="value" id="live-conf">••••••</div></div>
+            </div>
+            <div class="live-row">
+              <input id="live-amt" type="number" min="0" step="any" value="100" aria-label="Amount">
+              <button id="live-mint" type="button" disabled>mint</button>
+              <button id="live-shield" type="button" disabled>shield</button>
+              <button id="live-decrypt" type="button" disabled>decrypt balance</button>
+              <button id="live-unshield" type="button" disabled>unshield</button>
+            </div>
+            <div id="live-log" aria-live="polite">live mode idle. connect a wallet on BSC testnet to begin.</div>
           </div>
           <div class="demo-foot"><span class="g">● guard armed</span><span>chain 97 · BSC testnet model</span><span class="a">simulation — no chain writes</span></div>
         </div>
@@ -975,6 +1023,152 @@ $ node fherminal.mjs demo</div>
     pop.addEventListener("focusin",focus);
     new MutationObserver(function(){if(!pop.hidden)focus();}).observe(pop,{attributes:true,attributeFilter:["hidden"]});
   });
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var tabSim=document.getElementById("tab-sim"),tabLive=document.getElementById("tab-live");
+  var grid=document.querySelector("#pop-demo .demo-grid"),pane=document.getElementById("live-pane");
+  var foot=document.querySelector("#pop-demo .demo-foot"),title=document.querySelector("#pop-demo .win-title");
+  if(!tabSim||!tabLive||!grid||!pane)return;
+  function setMode(live){
+    tabSim.setAttribute("aria-selected",String(!live));
+    tabLive.setAttribute("aria-selected",String(live));
+    grid.style.display=live?"none":"";
+    pane.hidden=!live;
+    if(title)title.innerHTML="<b>fherminal</b> — demo · "+(live?"LIVE BSC TESTNET":"LOCAL SIMULATION");
+    if(foot)foot.innerHTML=live
+      ?'<span class="g">● guard armed</span><span>chain 97 · BSC testnet</span><span class="a">live — wallet signs every tx</span>'
+      :'<span class="g">● guard armed</span><span>chain 97 · BSC testnet model</span><span class="a">simulation — no chain writes</span>';
+  }
+  tabSim.addEventListener("click",function(){setMode(false);});
+  tabLive.addEventListener("click",function(){setMode(true);});
+
+  var RPC="https://data-seed-prebsc-1-s1.binance.org:8545";
+  var C_USDC="0xbD875FBC6048461f703691793049Da082CeF9e78";
+  var USDC="0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC";
+  var logEl=document.getElementById("live-log"),addrEl=document.getElementById("live-addr"),tbnbEl=document.getElementById("live-tbnb");
+  var pubEl=document.getElementById("live-pub"),confEl=document.getElementById("live-conf"),amtEl=document.getElementById("live-amt");
+  var btns={connect:document.getElementById("live-connect"),mint:document.getElementById("live-mint"),
+    shield:document.getElementById("live-shield"),decrypt:document.getElementById("live-decrypt"),
+    unshield:document.getElementById("live-unshield")};
+  var account=null,sdkCtx=null;
+  function log(html){logEl.innerHTML+="\n"+html;logEl.scrollTop=logEl.scrollHeight;}
+  function short(a){return a.slice(0,6)+"…"+a.slice(-4);}
+  function amtBase(){var v=parseFloat(amtEl.value);if(!isFinite(v)||v<=0)throw new Error("enter a positive amount");return BigInt(Math.round(v*1e6));}
+  function txLink(h){return '<a href="https://testnet.bscscan.com/tx/'+h+'" target="_blank" rel="noopener noreferrer">'+h.slice(0,18)+'…</a>';}
+  async function rpc(method,params){
+    var r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:method,params:params})});
+    var j=await r.json();if(j.error)throw new Error(j.error.message||"RPC error");return j.result;
+  }
+  async function refresh(){
+    if(!account)return;
+    try{
+      var bal=await rpc("eth_getBalance",[account,"latest"]);
+      tbnbEl.textContent=(Number(BigInt(bal))/1e18).toFixed(4)+" tBNB";
+      var data="0x70a08231"+account.slice(2).toLowerCase().padStart(64,"0");
+      var pub=await rpc("eth_call",[{to:USDC,data:data},"latest"]);
+      pubEl.textContent=(Number(BigInt(pub))/1e6).toLocaleString("en-US",{minimumFractionDigits:2});
+    }catch(e){log('<span class="r">RPC read failed: '+e.message+"</span>");}
+  }
+  async function ensureChain(){
+    try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x61"}]});}
+    catch(e){
+      if(e&&e.code===4902){
+        await window.ethereum.request({method:"wallet_addEthereumChain",params:[{
+          chainId:"0x61",chainName:"BNB Smart Chain Testnet",
+          nativeCurrency:{name:"tBNB",symbol:"tBNB",decimals:18},
+          rpcUrls:[RPC],blockExplorerUrls:["https://testnet.bscscan.com"]}]});
+      }else throw e;
+    }
+  }
+  btns.connect.addEventListener("click",async function(){
+    if(!window.ethereum){
+      log('<span class="a">No wallet found.</span> Install MetaMask or another EVM wallet, then reconnect. Simulation mode keeps working without a wallet.');
+      addrEl.textContent="no wallet detected — install MetaMask";
+      return;
+    }
+    try{
+      log("requesting wallet connection…");
+      var accs=await window.ethereum.request({method:"eth_requestAccounts"});
+      account=accs[0];
+      await ensureChain();
+      addrEl.innerHTML='<span class="g">connected</span> '+short(account);
+      log('<span class="g">connected</span> '+short(account)+" · BSC testnet (chain 97)");
+      ["mint","shield","decrypt","unshield"].forEach(function(k){btns[k].disabled=false;});
+      await refresh();
+    }catch(e){log('<span class="r">connect failed: '+(e.message||e)+"</span>");}
+  });
+  async function sendTx(to,data,label){
+    log(label+" — confirm in your wallet…");
+    var hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to:to,data:data}]});
+    log(label+" sent "+txLink(hash)+" · waiting…");
+    for(var i=0;i<60;i++){
+      var rc=await rpc("eth_getTransactionReceipt",[hash]);
+      if(rc){log(rc.status==="0x1"?'<span class="g">'+label+" confirmed</span>":'<span class="r">'+label+" reverted</span>");return hash;}
+      await new Promise(function(r){setTimeout(r,2000);});
+    }
+    log('<span class="a">'+label+" still pending — check BscScan</span>");return hash;
+  }
+  function encAddr(a){return a.slice(2).toLowerCase().padStart(64,"0");}
+  function encUint(v){return v.toString(16).padStart(64,"0");}
+  btns.mint.addEventListener("click",async function(){
+    try{await sendTx(USDC,"0x40c10f19"+encAddr(account)+encUint(amtBase()),"mint USDCMock");await refresh();}
+    catch(e){log('<span class="r">mint failed: '+(e.message||e)+"</span>");}
+  });
+  async function zama(){
+    if(sdkCtx)return sdkCtx;
+    log("loading Zama SDK (web transport)…");
+    var mods=await Promise.all([
+      import("https://esm.sh/@zama-fhe/sdk@3.9.2"),
+      import("https://esm.sh/@zama-fhe/sdk@3.9.2/viem"),
+      import("https://esm.sh/@zama-fhe/sdk@3.9.2/chains"),
+      import("https://esm.sh/@zama-fhe/sdk@3.9.2/web"),
+      import("https://esm.sh/viem@2.58.14")
+    ]);
+    var chain=Object.assign({},mods[2].bscTestnet,{network:RPC});
+    var viemChain={id:97,name:"BNB Smart Chain Testnet",nativeCurrency:{name:"tBNB",symbol:"tBNB",decimals:18},rpcUrls:{default:{http:[RPC]}}};
+    var publicClient=mods[4].createPublicClient({chain:viemChain,transport:mods[4].http(RPC)});
+    var walletClient=mods[4].createWalletClient({account:account,chain:viemChain,transport:mods[4].custom(window.ethereum)});
+    var config=mods[1].createConfig({chains:[chain],publicClient:publicClient,walletClient:walletClient,
+      storage:mods[0].memoryStorage,relayers:{97:mods[3].web()}});
+    var sdk=new mods[0].ZamaSDK(config);
+    sdkCtx={token:sdk.createWrappedToken(C_USDC)};
+    log('<span class="g">Zama SDK ready</span> · relayer testnet, no API key');
+    return sdkCtx;
+  }
+  function sdkFail(e){
+    log('<span class="a">Zama SDK browser load failed — live shield/decrypt unavailable in this browser.</span> '+(e.message||e)+' Simulation mode is unaffected; the CLI/script live path is already verified on-chain.');
+  }
+  btns.shield.addEventListener("click",async function(){
+    try{var c=await zama();log("shield — confirm in your wallet…");
+      var r=await c.token.shield(amtBase());
+      var h=r&&(r.hash||r.txHash||r.transactionHash);
+      log('<span class="g">shielded</span>'+(h?" "+txLink(h):""));await refresh();
+    }catch(e){sdkFail(e);}
+  });
+  btns.unshield.addEventListener("click",async function(){
+    try{var c=await zama();log("unshield — confirm in your wallet…");
+      var r=await c.token.unshield(amtBase());
+      var h=r&&(r.hash||r.txHash||r.transactionHash);
+      log('<span class="g">unshielded</span>'+(h?" "+txLink(h):""));await refresh();
+    }catch(e){sdkFail(e);}
+  });
+  btns.decrypt.addEventListener("click",async function(){
+    try{var c=await zama();log("decrypting confidential balance (signature may be requested)…");
+      var v=await c.token.balanceOf(account);
+      confEl.textContent=(Number(v)/1e6).toLocaleString("en-US",{minimumFractionDigits:2});
+      log('<span class="g">confidential balance decrypted for your eyes only</span>');
+    }catch(e){sdkFail(e);}
+  });
+  if(window.ethereum&&window.ethereum.on){
+    window.ethereum.on("accountsChanged",function(a){account=a&&a[0]||null;sdkCtx=null;
+      addrEl.textContent=account?"connected "+short(account):"not connected";refresh();});
+    window.ethereum.on("chainChanged",function(){refresh();});
+  }
 })();
 </script>
 </body>

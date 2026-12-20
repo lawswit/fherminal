@@ -111,7 +111,7 @@ export function cipherRain(width, tick = 0) {
 }
 /** Scramble a handle-like string for the sealed display. */
 export function scramble(s, tick = 0) {
-  const glyphs = '▓▒░abcdef0123456789';
+  const glyphs = '0123456789abcdef*#'; // ASCII-safe: block glyphs break in some Windows fonts
   return [...String(s)].map((ch, i) => (ch === '…' || ch === 'x' ? ch : glyphs[(tick + i * 7) % glyphs.length])).join('');
 }
 
@@ -210,7 +210,10 @@ export function renderPassword(s, width = 80, height = 40) {
   const masked = '▓'.repeat(Math.min(s.password.length, inner - 2));
   const bar = paint(C.inputBg, pad(masked, inner));
   const action = s.unlock ? '[ Unseal ]' : '[ Seal vault ]';
-  const buttons = `${paint(C.greenBg, ` ${action} `)}  ${paint(C.redBg, ' [ Back ] ')}`;
+  const btn = (id, label, bg) => paint(s.hover === id || s.btnFocusId === id ? C.selBg : bg, ` ${label} `);
+  const buttons = s.unlock
+    ? `${btn('unseal', action, C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}  ${btn('forgot', '[ Forgot passphrase ]', C.amberBg)}`
+    : `${btn('seal', action, C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}`;
   const lines = [];
   if (s.unlock && (s.name || s.address)) {
     lines.push(paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, inner)));
@@ -218,10 +221,29 @@ export function renderPassword(s, width = 80, height = 40) {
   lines.push('', bar, '', buttons);
   if (s.error) lines.push('', paint(C.red, trunc(s.error, inner)));
   lines.push('', paint(C.dim, s.unlock
-    ? 'Enter unseal · Tab switch vault · Ctrl+N new · Esc quit'
-    : 'type passphrase · Enter confirm · Esc back'));
+    ? 'Enter unseal · Ctrl+F forgot · Tab switch · Ctrl+N new · Esc quit · click buttons'
+    : 'type passphrase · Enter confirm · Esc back · click buttons'));
   const title = s.unlock ? 'Unseal your vault' : s.confirm ? 'Confirm passphrase' : 'Set vault passphrase';
   const panel = box(title, lines, w, C.amber, 'round');
+  return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
+}
+
+/** Forgot passphrase — no reset exists; the seed phrase is the recovery. */
+export function renderForgot(s, width = 80, height = 40) {
+  const w = Math.min(width - 6, 92);
+  const inner = w - 4;
+  const btn = (id, label, bg) => paint(s.hover === id || s.btnFocusId === id ? C.selBg : bg, ` ${label} `);
+  const lines = [
+    ...wrapText(paint(C.amber, 'A passphrase cannot be reset or recovered — it only decrypts this device\'s keystore.'), inner),
+    '',
+    ...wrapText('Restore the same vault from your 12-word seed phrase and set a new passphrase.', inner),
+    ...wrapText(paint(C.dim, 'Your existing vault file stays untouched until the restore succeeds.'), inner),
+    '',
+    `${btn('restore-seed', '[ Restore from seed ]', C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}`,
+    '',
+    paint(C.dim, 'Enter restore · Esc back · click buttons'),
+  ];
+  const panel = box('Forgot passphrase', lines, w, C.amber, 'round');
   return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
 }
 
@@ -242,6 +264,8 @@ export function renderSeedBackup(s, width = 80, height = 40) {
     ...wrapText(paint(C.amber, '⚠ WRITE THIS SEED DOWN NOW — shown once, never stored in plaintext.'), inner),
     ...wrapText(paint(C.amber, 'Anyone with these words controls the vault. Testnet use only.'), inner),
     '', ...rows.map((r) => paint(C.white, r)), '',
+    `${paint(s.hover === 'copy-seed' ? C.selBg : C.amberBg, ' [ Copy seed ] ')}  ${paint(C.dim, 'press c or click — OSC 52 clipboard')}`,
+    ...(s.clipboardMsg ? wrapText(paint(C.amber, s.clipboardMsg), inner) : []),
     ...wrapText(paint(C.green, 'Press Enter when written down (seed is wiped from screen).'), inner),
   ];
   const panel = box('Vault seed — backup', lines, w, C.amber, 'double');
@@ -267,6 +291,7 @@ export const PALETTE_GROUPS = [
   { group: 'SYSTEM', actions: [
     { id: 'settings', label: 'Settings', sub: 'RPC / network' },
     { id: 'addressbook', label: 'Address book', sub: 'saved recipients' },
+    { id: 'export', label: 'Export wallet', sub: 'seed / keystore' },
     { id: 'lock', label: 'Seal vault', sub: 'passphrase' },
   ] },
 ];
@@ -336,7 +361,7 @@ export function reviewLines(r, inner) {
 
 function progressBar(pct, w = 28) {
   const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * w);
-  return paint(C.amber, '▓'.repeat(filled)) + paint(C.dark, '▒'.repeat(Math.max(0, w - filled)));
+  return paint(C.amber, '#'.repeat(filled)) + paint(C.dark, '-'.repeat(Math.max(0, w - filled)));
 }
 
 /**
@@ -350,8 +375,8 @@ export function renderMain(s, width = 120, height = 36) {
   // Header shrinks by width so GUARD ARMED is never truncated away.
   let header = `${paint(C.bold + C.green, '▛ FHErminal')} ${paint(C.gray, '·')} `
     + paint(C.amber, width >= 80 ? 'BSC testnet · chain 97' : 'BSC 97');
-  if (width >= 80) header += ` ${paint(C.gray, '· gas')} ${paint(C.magenta, s.gas || '—')}`;
-  header += ` ${paint(C.greenBg, ' GUARD ARMED ')}`;
+  if (width >= 80) header += ` ${paint(C.gray, '· gas')} ${paint(C.magenta, String(s.gas || '—').replace('RPC unreachable', 'RPC down'))}`;
+  header += ` ${paint((s.tick || 0) % 2 ? C.amberBg : C.greenBg, ' GUARD ARMED ')}`;
   if (width >= 110) header += ` ${paint(C.dim, s.adapterLabel || '')}`;
   out.push(header);
   out.push(paint(C.dark, '─'.repeat(Math.min(W, 160))));
@@ -374,20 +399,21 @@ export function renderMain(s, width = 120, height = 36) {
   const rail = height >= 30 ? [
     ...LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)),
     '',
-    paint(C.gray, trunc(s.name || 'vault', railW)),
+    paint(C.gray, 'wallet'),
+    paint(C.white, trunc(s.name || 'vault', railW)),
     paint(C.amber, shortAddr(s.address)),
     paint(C.magenta, 'sealed ' + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)),
     '',
-    paint(C.amber, 'balances'),
-    paint(C.magenta, pad(`▓ SEALED  ${money(b.confidential)}`, railW)),
+    paint(C.gray, 'balances'),
+    paint(C.magenta, `▓ SEALED  ${money(b.confidential)}`),
     paint(C.dim, '  amount encrypted'),
-    pad(`○ OPEN    ${money(b.public)}`, railW),
+    `○ OPEN    ${money(b.public)}`,
     paint(C.dim, '  visible on-chain'),
     '',
-    paint(C.amber, 'navigate'),
+    paint(C.gray, 'navigate'),
     paint(C.green, ':') + ' command deck',
-    paint(C.green, 'b') + ' balances · ' + paint(C.green, 'u') + ' system',
-    paint(C.green, 'l') + ' seal vault · ' + paint(C.green, 'q') + ' quit',
+    paint(C.green, 'b') + ' balances   ' + paint(C.green, 'u') + ' system',
+    paint(C.green, 'l') + ' seal vault ' + paint(C.green, 'q') + ' exit',
   ] : [
     paint(C.bold + C.green, 'FHErminal'),
     paint(C.gray, trunc(s.name || 'vault', railW)),
@@ -401,10 +427,10 @@ export function renderMain(s, width = 120, height = 36) {
     paint(C.green, 'l') + ' seal · ' + paint(C.green, 'b') + ' balances',
   ];
   const trail = [paint(C.amber, 'ledger trail'), paint(C.dim, '↑↓ · Enter to review')];
-  if (!s.activity?.length) trail.push(paint(C.selBg, pad('(trail is empty)', trailW)));
+  if (!s.activity?.length) trail.push(paint(C.dim, '(trail is empty)'));
   else s.activity.slice(0, 10).forEach((a, i) => {
     const line = trunc(`${a.type} ${a.amount} ${a.status}`, trailW);
-    trail.push(i === (s.selectedActivity || 0) ? paint(C.selBg, pad(line, trailW)) : line);
+    trail.push(i === (s.selectedActivity || 0) ? paint(C.selBg, ' ' + line + ' ') : ' ' + line);
   });
   trail.push('', paint(C.dim, 'amounts encrypted ·'), paint(C.dim, 'addresses honest'));
 
@@ -426,7 +452,27 @@ export function renderMain(s, width = 120, height = 36) {
     if (showTrail) out.push('', ...trail.slice(0, 3));
   }
   out.push(width >= 95
-    ? `${paint(C.amber, ': command deck')}  ${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, 'q quit · : deck · l seal')}`
-    : `${paint(C.amber, ': deck')}  ${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, 'q quit')}`);
+    ? `${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, s.adapterLabel || '')}`
+    : `${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}`);
   return fitFrame(out.join('\n'), width, height);
+}
+
+/** Unseal success animation: ASCII logo scramble-resolves, ~800ms total. */
+export function renderUnsealAnim(s, width = 80, height = 40) {
+  const frame = Math.min(8, s.animFrame || 0);
+  const lines = [];
+  if (width >= 78 && height >= 22) {
+    const left = ' '.repeat(Math.max(0, Math.floor((width - 72) / 2)));
+    LOGO.forEach((l, i) => {
+      const resolved = Math.floor((frame / 8) * l.length);
+      const shown = [...l].map((ch, j) => (j < resolved || ch === ' ' ? ch : '0123456789abcdef*#'.charAt((frame * 7 + j * 3 + i) % 18))).join('');
+      lines.push(left + paint(i < 3 ? C.green : C.amber, shown));
+    });
+  } else {
+    lines.push(paint(C.bold + C.green, '  FHErminal'));
+  }
+  lines.push('', paint(C.gray, `  ${TAGLINE}`), '',
+    paint(C.green, `  [OK] vault unsealed${s.name ? ` — ${s.name}` : ''}`),
+    paint(C.dim, '  press any key to continue'));
+  return fitFrame(lines.join('\n'), width, height);
 }

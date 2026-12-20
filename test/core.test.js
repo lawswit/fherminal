@@ -327,7 +327,6 @@ test('CLI: demo refuses zama; invalid zama input rejected before any live call',
     assert.notEqual(r.status, 0, `${args}: ${r.out}`);
     assert.match(r.out, /invalid|positive|decimal places/, `${args}: ${r.out}`);
   }
-  const grant = cli('audit', 'grant', AUD, '--adapter', 'zama');
-  assert.equal(grant.status, 1);
-  assert.match(grant.out, /NOT_VERIFIED/);
+  // Valid-address zama grant is a live ACL delegation tx now
+  // (evidence/auditor-acl.md); tests must not broadcast it.
 });
