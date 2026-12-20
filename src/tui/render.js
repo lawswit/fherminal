@@ -1,0 +1,432 @@
+// FHErminal TUI render layer — pure functions, original identity.
+// Phosphor green + amber on dark gray, magenta reserved for sealed amounts.
+// Double-line panels, rounded modals, corner-bracket cipher deck.
+// No third-party code, layout, or assets.
+
+export const C = {
+  reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[38;5;247m',
+  green: '\x1b[38;5;84m', amber: '\x1b[38;5;214m', magenta: '\x1b[38;5;170m',
+  gray: '\x1b[38;5;245m', dark: '\x1b[38;5;238m', white: '\x1b[38;5;255m',
+  red: '\x1b[38;5;203m', yellow: '\x1b[38;5;214m', cyan: '\x1b[38;5;84m', blue: '\x1b[38;5;84m',
+  selBg: '\x1b[48;5;84m\x1b[38;5;16m',       // phosphor selection bar
+  amberBg: '\x1b[48;5;214m\x1b[38;5;16m',
+  greenBg: '\x1b[48;5;84m\x1b[38;5;16m', redBg: '\x1b[48;5;203m\x1b[38;5;16m',
+  inputBg: '\x1b[48;5;236m\x1b[38;5;214m',
+};
+const paint = (color, s) => `${color}${s}${C.reset}`;
+export const stripAnsi = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
+/** Terminal cell width of one code point (wide CJK/emoji = 2, combining = 0). */
+export function charWidth(ch) {
+  const cp = ch.codePointAt(0);
+  if (cp === 0) return 0;
+  if (cp < 32 || (cp >= 0x7f && cp < 0xa0)) return 0;
+  if (/[\u0300-\u036f\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]/.test(ch)) return 0;
+  if ((cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf)
+    || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff)
+    || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60)
+    || (cp >= 0x1f300 && cp <= 0x1faff) || (cp >= 0x20000 && cp <= 0x3fffd)) return 2;
+  return 1;
+}
+export const visLen = (s) => [...stripAnsi(s)].reduce((n, ch) => n + charWidth(ch), 0);
+export function trunc(s, w) {
+  s = String(s ?? '');
+  if (w <= 0) return '';
+  if (visLen(s) <= w) return s;
+  let out = ''; let used = 0;
+  for (const ch of stripAnsi(s)) {
+    const cw = charWidth(ch);
+    if (used + cw > w - 1) break;
+    out += ch; used += cw;
+  }
+  return out + '…';
+}
+export function pad(s, w) {
+  const t = trunc(s, w);
+  return t + ' '.repeat(Math.max(0, w - visLen(t)));
+}
+/** Word-wrap a (possibly ANSI-painted) line to width; long tokens hard-split. */
+export function wrapText(s, w) {
+  const width = Math.max(8, w);
+  if (visLen(s) <= width) return [String(s ?? '')];
+  const prefix = (String(s).match(/^(\x1b\[[0-9;]*m)+/) || [''])[0];
+  const plain = stripAnsi(s);
+  const lines = []; let cur = '';
+  const push = () => { if (cur) { lines.push(prefix ? prefix + cur + C.reset : cur); cur = ''; } };
+  for (let word of plain.split(/\s+/).filter(Boolean)) {
+    while (visLen(word) > width) {
+      if (cur) push();
+      let chunk = ''; let used = 0;
+      for (const ch of word) {
+        if (used + charWidth(ch) > width) break;
+        chunk += ch; used += charWidth(ch);
+      }
+      lines.push(prefix ? prefix + chunk + C.reset : chunk);
+      word = word.slice([...chunk].length);
+    }
+    if (!cur) cur = word;
+    else if (visLen(cur) + 1 + visLen(word) <= width) cur += ' ' + word;
+    else { push(); cur = word; }
+  }
+  push();
+  return lines.length ? lines : [''];
+}
+/** Hard-fit a frame to the terminal: at most rows-1 lines (the last row is
+ * never written, so repainting can never scroll), each line truncated to
+ * cols-1 visible cells (no wrap). This is the anti-scroll guarantee. */
+export function fitFrame(frame, cols = 80, rows = 24) {
+  const maxLines = Math.max(1, rows - 1);
+  const maxCols = Math.max(10, cols - 1);
+  return String(frame).replace(/\t/g, ' ').split('\n').slice(0, maxLines)
+    .map((l) => trunc(l, maxCols)).join('\n');
+}
+export const frameLines = (frame) => String(frame).split('\n').length;
+export const shortAddr = (a) => (a && a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-5)}` : a || '—');
+export const shortHandle = (h) => {
+  if (!h) return '—';
+  const s = String(h);
+  return s.length > 18 ? `${s.slice(0, 10)}…${s.slice(-5)}` : s;
+};
+const money = (v) => (typeof v === 'number' && Number.isFinite(v) ? `$${v.toFixed(2)}` : '—');
+
+/** FHErminal ASCII wordmark — hand-built block letters. */
+export const LOGO = [
+  '███████╗██╗  ██╗███████╗██████╗ ███╗   ███╗██╗███╗   ██╗ █████╗ ██╗     ',
+  '██╔════╝██║  ██║██╔════╝██╔══██╗████╗ ████║██║████╗  ██║██╔══██╗██║     ',
+  '█████╗  ███████║█████╗  ██████╔╝██╔████╔██║██║██╔██╗ ██║███████║██║     ',
+  '██╔══╝  ██╔══██║██╔══╝  ██╔══██╗██║╚██╔╝██║██║██║╚██╗██║██╔══██║██║     ',
+  '██║     ██║  ██║███████╗██║  ██║██║ ╚═╝ ██║██║██║ ╚████║██║  ██║███████╗',
+  '╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝',
+];
+export const LOGO_MINI = ['▛▀▀▌ █ █ ▛▀▀', '▙▄  █▀█ ▙▄ ', '▌   █ █ ▌▄▄', 'FHErminal  '];
+export const TAGLINE = 'amounts encrypted · addresses honest';
+
+/** Deterministic ciphertext rain line; tick advances the scramble. */
+export function cipherRain(width, tick = 0) {
+  const glyphs = '▓▒░█▚▞▙▟01abcdef';
+  let seed = (tick * 2654435761) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let out = '';
+  for (let i = 0; i < width; i += 1) out += rnd() < 0.28 ? ' ' : glyphs[Math.floor(rnd() * glyphs.length)];
+  return out;
+}
+/** Scramble a handle-like string for the sealed display. */
+export function scramble(s, tick = 0) {
+  const glyphs = '▓▒░abcdef0123456789';
+  return [...String(s)].map((ch, i) => (ch === '…' || ch === 'x' ? ch : glyphs[(tick + i * 7) % glyphs.length])).join('');
+}
+
+const BORDERS = {
+  double: { tl: '╔', tr: '╗', bl: '╚', br: '╝', h: '═', v: '║' },
+  round: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│' },
+  corner: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃' },
+};
+/** Panel with title embedded in the top border. style: double|round|corner */
+export function box(title, lines, width, color = C.green, style = 'double') {
+  const b = BORDERS[style] || BORDERS.double;
+  const w = Math.max(24, width);
+  const inner = w - 4;
+  const head = `${b.h} ${trunc(title, Math.max(4, w - 6))} `;
+  const top = b.tl + head + b.h.repeat(Math.max(0, w - 2 - visLen(head)));
+  const body = lines.map((l) => `${paint(color, b.v)} ${pad(l, inner)} ${paint(color, b.v)}`);
+  return [paint(color, top) + paint(color, b.tr), ...body, paint(color, b.bl + b.h.repeat(w - 2) + b.br)];
+}
+
+/** Label + value row; long values show head…tail (address prefix AND the
+ *  end being typed both stay verifiable). */
+export function fieldLine(label, value, selected, width) {
+  const avail = Math.max(8, width - 14);
+  const plain = stripAnsi(String(value));
+  const head = Math.floor((avail - 1) * 0.45);
+  const shown = visLen(plain) > avail
+    ? [...plain].slice(0, head).join('') + '…' + [...plain].slice(-(avail - 1 - head)).join('')
+    : String(value);
+  const text = pad(`${pad(label, 14)}${stripAnsi(shown)}`, width);
+  return selected ? paint(C.selBg, text) : `${paint(C.gray, pad(label, 14))}${shown}`;
+}
+const field = fieldLine;
+function welcomeHead(width, tick, height = 40) {
+  const lines = [];
+  // Big ASCII only when it truly fits; mini logo on short/narrow terminals.
+  // Ciphertext rain only on roomy terminals (it forces frequent repaints).
+  if (width >= 78 && height >= 34) {
+    const left = ' '.repeat(Math.max(0, Math.floor((width - 72) / 2)));
+    LOGO.forEach((l, i) => lines.push(left + paint(i < 3 ? C.green : C.amber, l)));
+    lines.push(paint(C.gray, `  ${TAGLINE}`));
+    lines.push(paint(C.dark, '  ' + cipherRain(Math.min(width - 4, 72), tick)));
+  } else if (height >= 22) {
+    LOGO_MINI.forEach((l, i) => lines.push('  ' + paint(i === 3 ? C.amber : C.green, l)));
+    lines.push(paint(C.gray, `  ${TAGLINE}`));
+    if (height >= 28 && width >= 78) lines.push(paint(C.dark, '  ' + cipherRain(Math.min(width - 4, 72), tick)));
+  } else {
+    lines.push(paint(C.bold + C.green, '  FHErminal'), paint(C.gray, `  ${TAGLINE}`));
+  }
+  lines.push('');
+  return lines;
+}
+function center(lines, width) {
+  const w = Math.max(...lines.map(visLen));
+  const left = ' '.repeat(Math.max(0, Math.floor((width - w) / 2)));
+  return lines.map((l) => left + l);
+}
+
+/** Screen 1 — Create your vault / Restore vault. */
+export function renderCreateWallet(s, width = 80, height = 40) {
+  const w = Math.min(width - 6, 92);
+  const inner = w - 4;
+  const restore = s.mode === 'import';
+  const seed = restore
+    ? (s.seed ? '▓'.repeat(Math.min(24, s.seed.length)) + ' (sealed)' : 'paste seed phrase (sealed)')
+    : '— forged locally, shown once';
+  const lines = [
+    field('Vault path', restore ? 'Restore from seed phrase' : 'Forge a new vault', s.focus === 0, inner),
+    field('Vault name', s.name || '—', s.focus === 1, inner),
+    field('Seed phrase', paint(C.magenta, seed), s.focus === 2, inner),
+    s.focus === 3
+      ? paint(C.amberBg, pad(restore ? '▸ Restore vault' : '▸ Forge vault', inner))
+      : paint(C.amber, restore ? '▸ Restore vault' : '▸ Forge vault'),
+    '',
+    paint(s.statusOk ? C.green : C.amber, trunc(s.status || '', inner)),
+    paint(C.dim, '↑↓ move · Enter select/edit · Esc/q quit'),
+  ];
+  const panel = box(restore ? 'Restore vault' : 'Create your vault', lines, w, C.green, 'double');
+  return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
+}
+
+/** Screen 2 — Vault path picker. */
+export function renderModePicker(s, width = 80, height = 40) {
+  const w = Math.min(width - 6, 92);
+  const inner = w - 4;
+  const opts = ['Forge a new vault (fresh seed, shown once)', 'Restore from an existing seed phrase'];
+  const lines = opts.map((o, i) => (i === s.modeIndex ? paint(C.selBg, pad('▸ ' + o, inner)) : '  ' + o));
+  lines.push('', paint(C.dim, '↑↓ move · Enter choose · Esc back'));
+  const panel = box('Vault path', lines, w, C.amber, 'round');
+  return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
+}
+
+/** Screen 3 — Unseal / set passphrase, masked input. */
+export function renderPassword(s, width = 80, height = 40) {
+  const w = Math.min(width - 6, 92);
+  const inner = w - 4;
+  const masked = '▓'.repeat(Math.min(s.password.length, inner - 2));
+  const bar = paint(C.inputBg, pad(masked, inner));
+  const action = s.unlock ? '[ Unseal ]' : '[ Seal vault ]';
+  const buttons = `${paint(C.greenBg, ` ${action} `)}  ${paint(C.redBg, ' [ Back ] ')}`;
+  const lines = [];
+  if (s.unlock && (s.name || s.address)) {
+    lines.push(paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, inner)));
+  }
+  lines.push('', bar, '', buttons);
+  if (s.error) lines.push('', paint(C.red, trunc(s.error, inner)));
+  lines.push('', paint(C.dim, s.unlock
+    ? 'Enter unseal · Tab switch vault · Ctrl+N new · Esc quit'
+    : 'type passphrase · Enter confirm · Esc back'));
+  const title = s.unlock ? 'Unseal your vault' : s.confirm ? 'Confirm passphrase' : 'Set vault passphrase';
+  const panel = box(title, lines, w, C.amber, 'round');
+  return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
+}
+
+/** One-time seed backup warning (shown once, local screen only, never logged). */
+export function renderSeedBackup(s, width = 80, height = 40) {
+  const w = Math.min(width - 6, 92);
+  const inner = w - 4;
+  const words = String(s.mnemonic || '').trim().split(/\s+/).filter(Boolean);
+  // Columns chosen so EVERY numbered word fits whole — never truncate a seed.
+  // Longest cell is "24. " + 8-letter BIP39 word = 12 cells (+1 separator).
+  const cols = inner >= 52 ? 4 : inner >= 39 ? 3 : 2;
+  const cellW = Math.floor(inner / cols);
+  const rows = [];
+  for (let i = 0; i < words.length; i += cols) {
+    rows.push(words.slice(i, i + cols).map((word, j) => pad(`${i + j + 1}. ${word}`, cellW)).join(''));
+  }
+  const lines = [
+    ...wrapText(paint(C.amber, '⚠ WRITE THIS SEED DOWN NOW — shown once, never stored in plaintext.'), inner),
+    ...wrapText(paint(C.amber, 'Anyone with these words controls the vault. Testnet use only.'), inner),
+    '', ...rows.map((r) => paint(C.white, r)), '',
+    ...wrapText(paint(C.green, 'Press Enter when written down (seed is wiped from screen).'), inner),
+  ];
+  const panel = box('Vault seed — backup', lines, w, C.amber, 'double');
+  // Compact head on short terminals so a 24-word seed still fits whole.
+  const head = height < 30
+    ? [paint(C.bold + C.green, '  FHErminal') + paint(C.gray, `  ${TAGLINE}`), '']
+    : welcomeHead(width, s.tick || 0, height);
+  return fitFrame([...head, ...center(panel, width)].join('\n'), width, height);
+}
+
+export const PALETTE_GROUPS = [
+  { group: 'SEALED', actions: [
+    { id: 'send', label: 'Send sealed', sub: 'encrypted amount' },
+    { id: 'auditor', label: 'Auditor', sub: 'disclosure' },
+    { id: 'policy', label: 'Spend guard', sub: 'agent caps' },
+    { id: 'leak', label: 'Leak-check', sub: 'metadata score' },
+  ] },
+  { group: 'OPEN', actions: [
+    { id: 'wrap', label: 'Seal funds', sub: 'public→sealed' },
+    { id: 'unwrap', label: 'Unseal funds', sub: 'sealed→public' },
+    { id: 'faucet', label: 'Faucet info', sub: 'tBNB + USDCMock' },
+  ] },
+  { group: 'SYSTEM', actions: [
+    { id: 'settings', label: 'Settings', sub: 'RPC / network' },
+    { id: 'addressbook', label: 'Address book', sub: 'saved recipients' },
+    { id: 'lock', label: 'Seal vault', sub: 'passphrase' },
+  ] },
+];
+export const PALETTE_FLAT = PALETTE_GROUPS.flatMap((g) => g.actions.map((a) => ({ ...a, group: g.group })));
+
+/** Cipher-deck content for the command deck (grouped actions). */
+export function paletteLines(selected, inner, compact = false) {
+  const lines = [];
+  let idx = 0;
+  for (const g of PALETTE_GROUPS) {
+    if (compact) {
+      // Group header on its own line, action cells packed/wrapped so the
+      // selected action is always fully visible, even at 60 cols.
+      lines.push(paint(C.amber, `▚ ${g.group}`));
+      let row = ''; let rowW = 0;
+      for (const a of g.actions) {
+        const sel = idx === selected; idx += 1;
+        const cellW = Math.min(inner, a.label.length + 2);
+        const cell = sel ? paint(C.selBg, pad(a.label, cellW)) : pad(a.label, cellW);
+        if (row && rowW + 1 + cellW > inner) { lines.push(row); row = cell; rowW = cellW; }
+        else { row = row ? `${row} ${cell}` : cell; rowW += (rowW ? 1 : 0) + cellW; }
+      }
+      if (row) lines.push(row);
+      continue;
+    }
+    lines.push(paint(C.amber, `▚ ${g.group}`), '');
+    const cw = Math.max(12, Math.min(18, Math.floor((inner - 2 * (g.actions.length - 1)) / g.actions.length)));
+    const cells = g.actions.map((a) => {
+      const cell = [pad(a.label, cw), pad(paint(C.dim, a.sub), cw)];
+      const sel = idx === selected;
+      idx += 1;
+      return sel ? cell.map((c) => paint(C.selBg, pad(stripAnsi(c), cw))) : cell;
+    });
+    for (let r = 0; r < 2; r += 1) lines.push(trunc(cells.map((c) => c[r]).join('  '), inner));
+    lines.push('');
+  }
+  lines.push(paint(C.dim, '↑↓←→ move · Enter run · Esc close'));
+  return lines;
+}
+
+/** Seal-check lines: guard verdict + leak score before executing. */
+export function reviewLines(r, inner) {
+  const recip = r.recipient || '— (self)';
+  const recipShown = visLen(recip) > inner - 12
+    ? `${recip.slice(0, 10)}…${recip.slice(-8)}` : recip;
+  const lines = [
+    paint(C.bold, `SEAL CHECK — ${r.action.toUpperCase()}`),
+    trunc(`amount ${r.amount} cUSDT · adapter ${r.adapterLabel}`, inner),
+    `recipient   ${recipShown}`,
+  ];
+  if (r.verdict) {
+    lines.push(r.verdict.allowed
+      ? paint(C.green, '[GUARD ARMED] spend allowed')
+      : paint(C.red, '[GUARD ARMED] spend REJECTED'));
+    for (const reason of r.verdict.reasons) lines.push(...wrapText(paint(C.red, `  x ${reason}`), inner));
+  }
+  if (r.leak) {
+    const color = r.leak.level === 'high' ? C.red : r.leak.level === 'medium' ? C.amber : C.green;
+    lines.push(paint(color, `LEAK-CHECK: ${r.leak.level.toUpperCase()} (${r.leak.score}/100)`));
+    for (const w of r.leak.warnings.slice(0, 2)) lines.push(...wrapText(paint(C.amber, `  ! ${w}`), inner));
+  }
+  lines.push(r.verdict && !r.verdict.allowed
+    ? paint(C.dim, 'Esc back — fix amount/recipient, guard will not pass this')
+    : paint(C.green, 'Enter confirm & execute · Esc cancel'));
+  return lines;
+}
+
+function progressBar(pct, w = 28) {
+  const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * w);
+  return paint(C.amber, '▓'.repeat(filled)) + paint(C.dark, '▒'.repeat(Math.max(0, w - filled)));
+}
+
+/**
+ * Main screen — left rail (logo/nav/balances) | cipher deck | ledger trail,
+ * one-line status header, block progress footer.
+ */
+export function renderMain(s, width = 120, height = 36) {
+  const W = Math.max(59, width - 1); // never write the last column
+  const b = s.balances || {};
+  const out = [];
+  // Header shrinks by width so GUARD ARMED is never truncated away.
+  let header = `${paint(C.bold + C.green, '▛ FHErminal')} ${paint(C.gray, '·')} `
+    + paint(C.amber, width >= 80 ? 'BSC testnet · chain 97' : 'BSC 97');
+  if (width >= 80) header += ` ${paint(C.gray, '· gas')} ${paint(C.magenta, s.gas || '—')}`;
+  header += ` ${paint(C.greenBg, ' GUARD ARMED ')}`;
+  if (width >= 110) header += ` ${paint(C.dim, s.adapterLabel || '')}`;
+  out.push(header);
+  out.push(paint(C.dark, '─'.repeat(Math.min(W, 160))));
+
+  const wide = width >= 110; // rail+deck+trail only when truly roomy
+  const railW = wide ? 30 : W;
+  const trailW = wide ? 26 : W;
+  const deckW = wide ? W - railW - trailW - 2 : W; // +2 separators = W total
+  // Deck content budget = rows-1 minus actual chrome, so verdicts, hints and
+  // form errors stay visible at 60x20 / 80x24 instead of being sliced off.
+  // Non-wide chrome: header+rule(2) rail(2) box borders(2) footer(1);
+  // trail + blanks only when the terminal is tall enough to afford them.
+  const showTrail = !wide && height >= 28;
+  const blanks = wide ? 2 : (height >= 28 ? 2 : 0);
+  const deckMax = wide
+    ? Math.max(3, height - 8)
+    : Math.max(3, (height - 1) - 7 - (showTrail ? 4 : 0) - blanks);
+  const deck = box(s.deckTitle || 'cipher deck', (s.deckLines || []).slice(0, deckMax), deckW, C.green, 'corner');
+
+  const rail = height >= 30 ? [
+    ...LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)),
+    '',
+    paint(C.gray, trunc(s.name || 'vault', railW)),
+    paint(C.amber, shortAddr(s.address)),
+    paint(C.magenta, 'sealed ' + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)),
+    '',
+    paint(C.amber, 'balances'),
+    paint(C.magenta, pad(`▓ SEALED  ${money(b.confidential)}`, railW)),
+    paint(C.dim, '  amount encrypted'),
+    pad(`○ OPEN    ${money(b.public)}`, railW),
+    paint(C.dim, '  visible on-chain'),
+    '',
+    paint(C.amber, 'navigate'),
+    paint(C.green, ':') + ' command deck',
+    paint(C.green, 'b') + ' balances · ' + paint(C.green, 'u') + ' system',
+    paint(C.green, 'l') + ' seal vault · ' + paint(C.green, 'q') + ' quit',
+  ] : [
+    paint(C.bold + C.green, 'FHErminal'),
+    paint(C.gray, trunc(s.name || 'vault', railW)),
+    paint(C.amber, shortAddr(s.address)),
+    '',
+    paint(C.amber, 'balances'),
+    paint(C.magenta, pad(`▓ SEALED  ${money(b.confidential)}`, railW)),
+    pad(`○ OPEN    ${money(b.public)}`, railW),
+    '',
+    paint(C.green, ':') + ' deck · ' + paint(C.green, 'q') + ' quit',
+    paint(C.green, 'l') + ' seal · ' + paint(C.green, 'b') + ' balances',
+  ];
+  const trail = [paint(C.amber, 'ledger trail'), paint(C.dim, '↑↓ · Enter to review')];
+  if (!s.activity?.length) trail.push(paint(C.selBg, pad('(trail is empty)', trailW)));
+  else s.activity.slice(0, 10).forEach((a, i) => {
+    const line = trunc(`${a.type} ${a.amount} ${a.status}`, trailW);
+    trail.push(i === (s.selectedActivity || 0) ? paint(C.selBg, pad(line, trailW)) : line);
+  });
+  trail.push('', paint(C.dim, 'amounts encrypted ·'), paint(C.dim, 'addresses honest'));
+
+  if (wide) {
+    out.push('');
+    const rows = Math.min(Math.max(deck.length, rail.length, trail.length), Math.max(4, height - 6));
+    for (let i = 0; i < rows; i += 1) {
+      out.push(`${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
+    }
+    out.push('');
+  } else {
+    const railCompact = [
+      paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, W)),
+      paint(C.magenta, `▓ SEALED ${money(b.confidential)}`) + '   ' + `○ OPEN ${money(b.public)}`,
+    ];
+    out.push(...railCompact);
+    if (blanks) out.push('');
+    out.push(...deck);
+    if (showTrail) out.push('', ...trail.slice(0, 3));
+  }
+  out.push(width >= 95
+    ? `${paint(C.amber, ': command deck')}  ${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, 'q quit · : deck · l seal')}`
+    : `${paint(C.amber, ': deck')}  ${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, 'q quit')}`);
+  return fitFrame(out.join('\n'), width, height);
+}

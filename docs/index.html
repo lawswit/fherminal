@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FHErminal Docs — terminal-first confidential wallet</title>
+<meta name="description" content="Documentation for FHErminal: installation, vault setup, sealing, confidential sends, spend guard, leak-check, auditor access, CLI reference, and security model.">
+<style>
+:root{
+  --bg:#080a08; --panel:#0d100d; --panel2:#111511; --line:#223022;
+  --text:#e6ede4; --muted:#9db09b; --green:#57e389; --amber:#f0b90b; --red:#ff7a6b;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+header{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,10,8,.94);z-index:20}
+.nav{max-width:1200px;margin:0 auto;padding:8px 24px;display:flex;align-items:center;gap:20px;min-height:60px;flex-wrap:wrap}
+.logo{font-family:var(--mono);font-weight:700;font-size:18px;color:var(--text)}
+.logo b{color:var(--green)}
+.logo span{color:var(--muted);font-weight:400;font-size:14px}
+.nav nav{display:flex;gap:22px;margin-left:auto;flex-wrap:wrap}
+.nav nav a{color:var(--muted);font-size:14px}
+.nav nav a:hover{color:var(--text);text-decoration:none}
+#menu-btn{display:none;font-family:var(--mono);font-size:13px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer}
+.layout{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:260px minmax(0,1fr);gap:0}
+aside{border-right:1px solid var(--line);padding:32px 24px 64px;position:sticky;top:61px;height:calc(100vh - 61px);overflow-y:auto}
+aside h4{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--amber);margin:26px 0 10px}
+aside h4:first-child{margin-top:0}
+aside a{display:block;color:var(--muted);font-size:14.5px;padding:5px 10px;border-radius:6px}
+aside a:hover{color:var(--text);text-decoration:none;background:var(--panel2)}
+aside a.active{color:var(--green);background:var(--panel2)}
+main{padding:40px 48px 96px;min-width:0}
+main section{padding:28px 0 8px;scroll-margin-top:80px}
+h1{font-size:36px;line-height:1.15;letter-spacing:-.02em;margin-bottom:16px}
+h2{font-size:26px;line-height:1.25;margin:8px 0 14px}
+h3{font-size:18px;margin:24px 0 8px}
+p{color:#c9d6c7;margin-bottom:14px;max-width:760px}
+ul,ol{color:#c9d6c7;margin:0 0 16px 22px;max-width:760px}
+li{margin-bottom:6px}
+code{font-family:var(--mono);font-size:13.5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;overflow-wrap:anywhere}
+pre{background:#050705;border:1px solid var(--line);border-radius:10px;padding:18px 20px;font-family:var(--mono);font-size:13.5px;line-height:1.7;overflow-x:auto;margin:0 0 18px;max-width:820px}
+pre code{background:none;border:none;padding:0}
+.callout{border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--panel);border-radius:8px;padding:16px 20px;margin:0 0 18px;max-width:820px}
+.callout.green{border-left-color:var(--green)}
+.callout p{margin:0;font-size:15px}
+table{width:100%;border-collapse:collapse;margin:0 0 20px;font-size:14.5px;min-width:520px}
+.table-scroll{overflow-x:auto;max-width:860px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+td code{white-space:nowrap}
+.btn{display:inline-block;padding:10px 18px;border:1px solid var(--green);border-radius:6px;color:var(--green);font-family:var(--mono);font-size:14px}
+.btn:hover{background:var(--green);color:#06130a;text-decoration:none}
+.btn.primary{background:var(--green);color:#06130a;font-weight:700}
+.meta{font-family:var(--mono);font-size:12.5px;color:var(--muted);line-height:1.9;margin:10px 0 18px}
+.ascii{font-family:var(--mono);color:var(--green);font-size:clamp(6.5px,1.4vw,12px);line-height:1.25;white-space:pre;overflow-x:auto;background:none;border:none;padding:0}
+@media(max-width:860px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  aside{display:none;position:fixed;inset:61px auto 0 0;width:min(300px,85vw);background:var(--bg);z-index:15;height:auto}
+  aside.open{display:block}
+  #menu-btn{display:inline-block}
+  main{padding:28px 22px 72px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <button id="menu-btn" type="button" aria-label="Toggle documentation menu">☰ Docs</button>
+    <a class="logo" href="../"><b>FHE</b>rminal <span>/ docs</span></a>
+    <nav>
+      <a href="../">Home</a>
+      <a href="../#demo">Demo</a>
+      <a href="#download">Download</a>
+      <a href="#cli-reference">CLI Reference</a>
+    </nav>
+  </div>
+</header>
+
+<div class="layout">
+<aside id="sidebar">
+  <h4>Getting started</h4>
+  <a href="#getting-started">Introduction</a>
+  <a href="#installation">Download &amp; Installation</a>
+  <a href="#create-restore">Create / Restore Vault</a>
+  <a href="#dashboard">Dashboard &amp; Balances</a>
+  <h4>Transactions</h4>
+  <a href="#seal">Seal Funds (Wrap)</a>
+  <a href="#send">Confidential Send</a>
+  <a href="#spend-guard">Spend Guard &amp; Policy</a>
+  <a href="#leak-check">Leak-Check</a>
+  <a href="#auditor">Auditor Access</a>
+  <a href="#unseal">Unseal Funds (Unwrap)</a>
+  <h4>Reference</h4>
+  <a href="#cli-reference">CLI Reference</a>
+  <a href="#configuration">Configuration &amp; RPC</a>
+  <a href="#security-model">Security Model</a>
+  <a href="#contract-evidence">Contract &amp; Evidence</a>
+  <a href="#download">Download</a>
+  <a href="#faq">FAQ</a>
+  <a href="#troubleshooting">Troubleshooting</a>
+</aside>
+
+<main>
+<section id="getting-started">
+  <h1>FHErminal documentation</h1>
+  <pre class="ascii" aria-hidden="true">███████╗██╗  ██╗███████╗██████╗ ███╗   ███╗██╗███╗   ██╗ █████╗ ██╗
+██╔════╝██║  ██║██╔════╝██╔══██╗████╗ ████║██║████╗  ██║██╔══██╗██║
+█████╗  ███████║█████╗  ██████╔╝██╔████╔██║██║██╔██╗ ██║███████║██║
+██╔══╝  ██╔══██║██╔══╝  ██╔══██╗██║╚██╔╝██║██║██║╚██╗██║██╔══██║██║
+██║     ██║  ██║███████╗██║  ██║██║ ╚═╝ ██║██║██║ ╚████║██║  ██║███████╗
+╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝</pre>
+  <p><strong>Amounts encrypted · addresses honest.</strong> FHErminal is a
+  terminal-first confidential wallet for BNB Chain, powered by Zama Protocol
+  FHE on BSC testnet. You work from a full-screen terminal UI or a scriptable
+  CLI; navigation is keyboard-first, with arrow keys, Enter, and a command
+  deck.</p>
+  <p>Each vault has <strong>one public address with two balances</strong>:</p>
+  <ul>
+    <li><strong>Public balance</strong> — ordinary ERC-20 funds. Visible to everyone, like any wallet.</li>
+    <li><strong>Confidential balance</strong> — an encrypted ERC-7984 balance. Amounts and the balance itself are ciphertext on chain; only you (and an auditor you explicitly grant) can decrypt them.</li>
+  </ul>
+  <div class="callout">
+    <p><strong>Honest boundary:</strong> FHE encrypts amounts and balances.
+    Sender and recipient addresses, timing, and wrap/unshield events stay
+    public. FHErminal never claims sender or recipient hiding — and its
+    leak-check exists precisely because metadata still talks.</p>
+  </div>
+  <p>Encryption alone does not bound an agent wallet, so every confidential
+  send also passes three controls: a <a href="#spend-guard">policy guard</a>
+  (caps and allowlist), a <a href="#leak-check">metadata leak-check</a>, and
+  optional <a href="#auditor">auditor selective disclosure</a>.</p>
+</section>
+
+<section id="installation">
+  <h2>Download &amp; Installation</h2>
+  <p>FHErminal ships as a lightweight script release: one bundled file, no
+  build step. You need <strong>Node.js ≥ 22</strong>.</p>
+  <ol>
+    <li>Download <code>fherminal-script.zip</code> (or <code>.tar.gz</code>) from the <a href="#download">download section</a>.</li>
+    <li>Extract it and enter the folder.</li>
+    <li>Run the TUI or the scripted demo.</li>
+  </ol>
+  <pre><code>unzip fherminal-script.zip
+cd fherminal
+node fherminal.mjs          # full-screen TUI
+node fherminal.mjs demo     # scripted local-simulation demo
+node fherminal.mjs --help   # all commands</code></pre>
+  <p>Out of the box, the bundle runs the TUI and the labeled local simulation.
+  <strong>Live Zama mode</strong> needs the SDK installed once, plus a
+  testnet-only key:</p>
+  <pre><code>npm install                 # installs @zama-fhe/sdk + viem
+# .env.local (gitignored) — testnet only, never a mainnet key
+FHERMINAL_PRIVATE_KEY=0x&lt;testnet-only key&gt;
+
+node fherminal.mjs dashboard --adapter zama</code></pre>
+  <p>From source, the same commands run as <code>node src/cli.js …</code>
+  after <code>npm install</code>; <code>npm test</code> runs the 42-test
+  suite with no network access.</p>
+  <div class="callout">
+    <p>Optional standalone binaries (<code>FHErminal.exe</code> for Windows,
+    <code>fherminal-linux</code> for Linux) are published as release assets
+    for the TUI and simulation without Node. Live Zama mode runs from the
+    script release.</p>
+  </div>
+</section>
+
+<section id="create-restore">
+  <h2>Create / Restore Vault</h2>
+  <p>Launch the TUI with no arguments in a terminal:</p>
+  <pre><code>node fherminal.mjs</code></pre>
+  <h3>Create a vault</h3>
+  <ol>
+    <li>Choose <strong>Create your vault</strong> with the arrow keys and Enter.</li>
+    <li>Set a password and confirm it. The password encrypts the keystore; it is never stored.</li>
+    <li>Back up the seed phrase shown once, offline. Anyone with the seed owns the vault.</li>
+    <li>Confirm the backup to enter the main screen.</li>
+  </ol>
+  <h3>Restore a vault</h3>
+  <p>Choose <strong>Restore vault</strong> and enter an existing seed phrase.
+  The phrase is validated with its BIP39 checksum, so a typo is rejected
+  instead of silently opening a different, empty vault. Then set a fresh
+  password for this device.</p>
+  <h3>Unlock and lock</h3>
+  <p>On later launches, <strong>Unseal</strong> with your password. The
+  keystore lives under <code>~/.fherminal/</code> (directory mode 0700, file
+  mode 0600), encrypted with scrypt + AES-256-GCM. The seed never touches
+  disk in plaintext and is never logged. Lock the vault from the command
+  deck whenever you step away; Ctrl+C always restores your terminal.</p>
+  <div class="callout">
+    <p>There is no password recovery. Lose the password <em>and</em> the seed
+    backup, and the vault is gone — by design.</p>
+  </div>
+</section>
+
+<section id="dashboard">
+  <h2>Dashboard &amp; Balances</h2>
+  <p>The main screen is a three-pane cipher deck: vault navigation and
+  balances on the left, the active view in the center, and the ledger trail
+  on the right. A status header shows the chain (97, BSC testnet), gas, and
+  whether the spend guard is armed. On narrow terminals the layout collapses
+  to a single readable column.</p>
+  <p>Press <code>:</code> to open the command deck. Actions are grouped as
+  <strong>SEALED</strong> (wrap, confidential send, auditor), <strong>OPEN</strong>
+  (unwrap, address book), and <strong>SYSTEM</strong> (spend guard, settings,
+  lock). Arrow keys move, Enter confirms, Esc goes back.</p>
+  <p>From the CLI, the same view is one command:</p>
+  <pre><code>node fherminal.mjs dashboard                 # local simulation
+node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre>
+  <p>The confidential balance is shown decrypted only to you, after a
+  signature-based decryption permit. To everyone else it is a ciphertext
+  handle.</p>
+</section>
+
+<section id="seal">
+  <h2>Seal Funds (Wrap)</h2>
+  <p>Sealing moves public funds into the confidential balance. In the TUI,
+  open the command deck (<code>:</code>) and choose <strong>Seal funds</strong>;
+  in the CLI:</p>
+  <pre><code>node fherminal.mjs wrap 1000</code></pre>
+  <p>The wrap event itself is public — an observer sees that your address
+  sealed funds — but the amount inside becomes ciphertext. That asymmetry is
+  exactly what the <a href="#leak-check">leak-check</a> watches: sending the
+  same amount you just wrapped, minutes later, is a strong correlation even
+  though both amounts are encrypted.</p>
+  <p>Amounts are plain decimals with at most 6 decimal places, matching the
+  token. Invalid amounts, addresses, or adapters are rejected with a clear
+  one-line error and a non-zero exit code — never a silent fallback.</p>
+</section>
+
+<section id="send">
+  <h2>Confidential Send</h2>
+  <p>A confidential send transfers an encrypted amount to another address.
+  The recipient decrypts their new balance with their own permit; the amount
+  never appears in plaintext on chain.</p>
+  <pre><code>node fherminal.mjs send 0xRecipient… 137.5 --audit</code></pre>
+  <p>Before anything broadcasts, the send passes three gates:</p>
+  <ol>
+    <li><strong>Policy guard</strong> — per-transaction cap, daily cap, recipient allowlist.</li>
+    <li><strong>Leak-check</strong> — metadata correlation score with plain-language warnings.</li>
+    <li><strong>Audit threshold</strong> — sends above the threshold require <code>--audit</code> disclosure to your granted auditor.</li>
+  </ol>
+  <p>In the TUI the same flow is a review-and-confirm screen: recipient,
+  amount, guard verdict, and leak score are shown before you confirm with
+  Enter. A rejected send broadcasts nothing and changes no balance.</p>
+  <div class="callout green">
+    <p>Proven live: a confidential transfer of 37.5 on BSC testnet was
+    decrypted by the recipient as exactly 37.5. See
+    <a href="#contract-evidence">Contract &amp; Evidence</a>.</p>
+  </div>
+</section>
+
+<section id="spend-guard">
+  <h2>Spend Guard &amp; Policy</h2>
+  <p>The spend guard bounds what a wallet — especially an agent wallet — can
+  move, even with valid keys. Defaults:</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Rule</th><th>Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Per-transaction cap</td><td>250</td><td>Any single send above the cap is rejected.</td></tr>
+      <tr><td>Daily cap</td><td>1000</td><td>Cumulative sends per day cannot exceed the cap.</td></tr>
+      <tr><td>Audit threshold</td><td>100</td><td>Sends above it require auditor disclosure (<code>--audit</code>).</td></tr>
+      <tr><td>Recipient allowlist</td><td>off</td><td>When on, only listed recipients can receive.</td></tr>
+    </tbody>
+  </table></div>
+  <pre><code>node fherminal.mjs policy    # show the active policy
+node fherminal.mjs send 0xRecipient… 900
+# REJECTED by policy guard: 900 exceeds per-tx cap 250</code></pre>
+  <p>The same policy is mirrored on chain by the
+  <code>FHErminalPolicy</code> contract, whose <code>checkSpend</code> verdicts
+  were exercised live in five cases (allowed, above cap, disclosure required,
+  disclosed, daily cap). The contract is a plaintext mirror of the client
+  core today; comparing caps directly on FHE ciphertext is roadmap.</p>
+</section>
+
+<section id="leak-check">
+  <h2>Leak-Check</h2>
+  <p>FHE hides amounts, not metadata. Leak-check scores a planned send from
+  0–100 and explains every point:</p>
+  <ul>
+    <li><strong>Wrap-amount correlation</strong> — sending exactly what you just wrapped.</li>
+    <li><strong>Timing</strong> — sending minutes after wrapping links the two events.</li>
+    <li><strong>Recipient reuse</strong> — repeated sends to one address build a profile.</li>
+    <li><strong>Round amounts</strong> — 1000.00 fingerprints differently than 137.50.</li>
+    <li><strong>Public-RPC exposure</strong> — your IP is visible to the RPC endpoint you query.</li>
+  </ul>
+  <pre><code>node fherminal.mjs leak-check 1000 --wrap-amount 1000 --minutes-since-wrap 5
+# leak score HIGH 85/100 — vary the amount and wait before sending</code></pre>
+  <p>Flags: <code>--wrap-amount &lt;n&gt;</code>,
+  <code>--minutes-since-wrap &lt;n&gt;</code>, <code>--reused</code>,
+  <code>--fresh</code>, <code>--private-rpc</code>. The send flow runs the
+  same check automatically and warns before broadcasting; a high score is a
+  warning with reasons, not a silent block.</p>
+</section>
+
+<section id="auditor">
+  <h2>Auditor Access</h2>
+  <p>Selective disclosure lets a named auditor — an accountant, a compliance
+  reviewer, a DAO treasurer — view your confidential balance and history
+  without any ability to spend.</p>
+  <pre><code>node fherminal.mjs audit grant 0xAuditor…   # grant view-only access
+node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code></pre>
+  <ul>
+    <li>Grants are explicit and scoped (<code>balance+history</code>).</li>
+    <li>An auditor can never move funds; there is no spend path.</li>
+    <li>Strangers see ciphertext handles, not amounts — an unauthorized <code>audit view</code> is refused.</li>
+    <li>Sends above the audit threshold require disclosure to the granted auditor.</li>
+  </ul>
+  <div class="callout">
+    <p><strong>NOT VERIFIED yet:</strong> mirroring auditor grants into the
+    on-chain Zama ACL. The grant registry exists on chain in
+    <code>FHErminalPolicy</code>; ACL-level decryption rights are still being
+    wired and are labeled honestly until proven.</p>
+  </div>
+</section>
+
+<section id="unseal">
+  <h2>Unseal Funds (Unwrap)</h2>
+  <p>Unsealing moves funds from the confidential balance back to the public
+  balance, where they behave like ordinary ERC-20 tokens again.</p>
+  <pre><code>node fherminal.mjs unwrap 200</code></pre>
+  <p>Like wrapping, the unshield event is public. Unsealing the exact amount
+  you received, immediately, creates the same correlation the leak-check
+  warns about — vary amounts and timing when it matters.</p>
+</section>
+
+<section id="cli-reference">
+  <h2>CLI Reference</h2>
+  <pre><code>node fherminal.mjs &lt;command&gt; [args] [--adapter local|zama]</code></pre>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Command</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>dashboard</code></td><td>Dual public vs confidential balance.</td></tr>
+      <tr><td><code>wrap &lt;amount&gt;</code></td><td>Shield public → confidential.</td></tr>
+      <tr><td><code>send &lt;to&gt; &lt;amount&gt; [--audit]</code></td><td>Confidential send with policy guard + leak-check.</td></tr>
+      <tr><td><code>unwrap &lt;amount&gt;</code></td><td>Confidential → public.</td></tr>
+      <tr><td><code>audit grant &lt;address&gt;</code></td><td>Grant auditor selective disclosure (view-only).</td></tr>
+      <tr><td><code>audit view &lt;address&gt;</code></td><td>Show what an authorized auditor can see.</td></tr>
+      <tr><td><code>policy</code></td><td>Show the agent spend-guard policy.</td></tr>
+      <tr><td><code>leak-check &lt;amount&gt; [flags]</code></td><td>Score metadata leakage for a planned send.</td></tr>
+      <tr><td><code>history</code></td><td>History of this process (simulated receipts locally).</td></tr>
+      <tr><td><code>settings</code></td><td>RPC / network settings.</td></tr>
+      <tr><td><code>demo</code></td><td>Non-interactive scripted demo (local simulation only).</td></tr>
+      <tr><td><code>tui</code></td><td>Full-screen TUI. Also the default with no command in a terminal.</td></tr>
+      <tr><td><code>--help</code></td><td>Usage, commands, and notes.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Adapters and exit codes</h3>
+  <ul>
+    <li><code>--adapter local</code> (default) — deterministic local simulation, clearly labeled, no fake transaction hashes.</li>
+    <li><code>--adapter zama</code> — live Zama FHE on BSC testnet (chain 97). Requires <code>npm install</code> and a testnet-only key in <code>.env.local</code>.</li>
+    <li>Exit codes: <code>0</code> success · <code>1</code> runtime or policy rejection · <code>2</code> usage error.</li>
+    <li>Amounts are plain decimals with at most 6 decimal places. Addresses and amounts are validated strictly.</li>
+  </ul>
+</section>
+
+<section id="configuration">
+  <h2>Configuration &amp; RPC</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Network</td><td>BSC testnet, chain ID 97</td></tr>
+      <tr><td>Confidential token</td><td>cUSDCMock <code>0xbD875FBC6048461f703691793049Da082CeF9e78</code> (6 decimals)</td></tr>
+      <tr><td>Underlying token</td><td>USDCMock <code>0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC</code></td></tr>
+      <tr><td>Policy contract</td><td>FHErminalPolicy <code>0x5f22476882b038e434a43fe44c7a75366ca3a863</code></td></tr>
+      <tr><td>Relayer</td><td><code>https://relayer.testnet.zama.org</code> (no API key on testnet)</td></tr>
+      <tr><td>Keystore</td><td><code>~/.fherminal/</code>, scrypt + AES-256-GCM, modes 0700/0600</td></tr>
+    </tbody>
+  </table></div>
+  <p><code>node fherminal.mjs settings</code> prints the active RPC and
+  network configuration. The TUI settings screen lets you review the RPC
+  endpoint; remember that a public RPC sees your IP — the leak-check counts
+  that exposure, and a private RPC removes it.</p>
+  <p>Environment variables live in <code>.env.local</code> (gitignored):
+  <code>FHERMINAL_PRIVATE_KEY</code> for live mode. Testnet only — never a
+  mainnet key, never a seed phrase in a file or chat.</p>
+</section>
+
+<section id="security-model">
+  <h2>Security Model &amp; Privacy Boundary</h2>
+  <h3>What is encrypted</h3>
+  <ul>
+    <li>Confidential balances and transfer amounts (Zama FHE, ERC-7984).</li>
+    <li>Your seed at rest (scrypt + AES-256-GCM keystore, never plaintext, never logged).</li>
+  </ul>
+  <h3>What stays public</h3>
+  <ul>
+    <li>Sender and recipient addresses, transaction timing.</li>
+    <li>Wrap and unshield events.</li>
+    <li>Your IP, to the RPC endpoint you use.</li>
+  </ul>
+  <h3>Controls</h3>
+  <ul>
+    <li><strong>Policy guard</strong> bounds spend even with valid keys — caps, daily limit, allowlist, audit threshold.</li>
+    <li><strong>Leak-check</strong> scores metadata correlation before broadcast.</li>
+    <li><strong>Auditor disclosure</strong> is explicit, scoped, view-only.</li>
+    <li><strong>Strict validation</strong> — malformed amounts, addresses, and adapters fail loudly with exit code 2.</li>
+    <li><strong>Honest labeling</strong> — simulation receipts say so; no fake transaction hashes anywhere.</li>
+  </ul>
+  <div class="callout">
+    <p>FHErminal is testnet software under active development. Auditor ACL
+    mirroring on chain is NOT VERIFIED, the policy contract compares plaintext
+    caps today, and mainnet readiness is roadmap — not a claim.</p>
+  </div>
+</section>
+
+<section id="contract-evidence">
+  <h2>Contract &amp; Evidence</h2>
+  <p>The full loop ran live on BSC testnet (chain 97) on 2026-12-21:</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Step</th><th>Result</th><th>Transaction</th></tr></thead>
+    <tbody>
+      <tr><td>Mint 1000 USDCMock</td><td>success</td>
+        <td><a href="https://testnet.bscscan.com/tx/0xe6721c29f231143275d3c56c07f8c5e5f67aaf7782347e7ca2b4d8b62f39e89e"><code>0xe6721c29…9e89e</code></a></td></tr>
+      <tr><td>Shield 100</td><td>decrypted confidential 100, public 900</td>
+        <td><a href="https://testnet.bscscan.com/tx/0xf6299251c713d70c54dcbe5a274e5e6a049b0275d2e7800c13aee02f57fa285d"><code>0xf6299251…285d</code></a></td></tr>
+      <tr><td>Confidential transfer 37.5</td><td>recipient decrypted exactly 37.5</td>
+        <td><a href="https://testnet.bscscan.com/tx/0xf08af63c6383f5e113039f6b1a8d9bab88c9494f810f1abd868d59485575118b"><code>0xf08af63c…118b</code></a></td></tr>
+      <tr><td>Unshield 10</td><td>final public 910, confidential 52.5</td>
+        <td><a href="https://testnet.bscscan.com/tx/0x8747ddaf98dd35dfabf5193b798a48d5977f2d56c8d154e021edab72eeb41dce"><code>0x8747ddaf…1dce</code></a></td></tr>
+    </tbody>
+  </table></div>
+  <p><code>FHErminalPolicy</code> is deployed at
+  <a href="https://testnet.bscscan.com/address/0x5f22476882b038e434a43fe44c7a75366ca3a863"><code>0x5f22476882b038e434a43fe44c7a75366ca3a863</code></a>
+  with source verified <strong>exact_match</strong> (creation + runtime) on
+  <a href="https://sourcify.dev/#/lookup/0x5f22476882b038e434a43fe44c7a75366ca3a863">Sourcify</a>.
+  Its policy was set to 250 / 1000 / 100 and <code>checkSpend</code> returned
+  the correct verdict in all five exercised cases. The cUSDCMock token is
+  likewise exact_match verified; the underlying USDCMock is not verified on
+  Sourcify — that is the token issuer's contract, noted here for honesty.</p>
+</section>
+
+<section id="download">
+  <h2>Download</h2>
+  <h3>Script release (recommended)</h3>
+  <p>One bundled file for Windows, macOS, and Linux. Requires Node.js ≥ 22.</p>
+  <p class="meta">fherminal-script.zip · ~276 KiB<br>
+  fherminal-script.tar.gz · ~275 KiB<br>
+  SHA-256 checksum: published with the release</p>
+  <p><a class="btn primary" href="https://github.com/lawswit/fherminal/releases">Download from GitHub Releases</a></p>
+  <h3>Standalone binary (optional)</h3>
+  <p><code>FHErminal.exe</code> (Windows, PE32+ x86-64) and
+  <code>fherminal-linux</code> (ELF x86-64) are published as release assets
+  for the TUI and simulation without Node. Live Zama mode runs from the
+  script release after <code>npm install</code>.</p>
+  <p class="meta">SHA-256 checksum: published with the release</p>
+  <p><a class="btn" href="https://github.com/lawswit/fherminal/releases">All release assets</a></p>
+</section>
+
+<section id="faq">
+  <h2>FAQ</h2>
+  <h3>Is this a private-address wallet?</h3>
+  <p>No. FHErminal has one public address with an encrypted balance. Amounts
+  and balances are hidden; addresses and timing are not. That trade-off is
+  stated everywhere instead of being marketed away.</p>
+  <h3>What does the simulation do?</h3>
+  <p>The default local adapter is a deterministic, labeled simulation of the
+  same policy and leak-check core — for learning and testing. It never
+  fabricates transaction hashes. Live mode is <code>--adapter zama</code> on
+  BSC testnet.</p>
+  <h3>Can I recover a lost password?</h3>
+  <p>Only by restoring from your seed backup and setting a new password.
+  Without the seed, there is no recovery path.</p>
+  <h3>Why a terminal?</h3>
+  <p>Agent wallets and power users live in terminals. A keyboard-first TUI
+  plus a scriptable CLI with meaningful exit codes fits automation, SSH
+  sessions, and review-before-broadcast workflows.</p>
+</section>
+
+<section id="troubleshooting">
+  <h2>Troubleshooting</h2>
+  <h3>“NOT_INSTALLED” in live mode</h3>
+  <p>The Zama SDK is not installed. Run <code>npm install</code> once in the
+  extracted folder, then retry with <code>--adapter zama</code>.</p>
+  <h3>“NOT_VERIFIED” / missing key</h3>
+  <p>Live mode needs <code>FHERMINAL_PRIVATE_KEY</code> in
+  <code>.env.local</code> — a testnet-only key with a small tBNB balance for
+  gas. FHErminal refuses to fake a receipt when the key is absent.</p>
+  <h3>TUI looks cramped or clipped</h3>
+  <p>Use a modern terminal (Windows Terminal on Windows) at 80×24 or larger.
+  The layout adapts: below 110 columns it collapses to one column, and the
+  frame never writes the last row or column, so it should not scroll. Resize
+  the window to trigger a clean redraw.</p>
+  <h3>Send rejected by the policy guard</h3>
+  <p>That is the guard working. Check <code>policy</code> for the active
+  caps; sends above the audit threshold also need <code>--audit</code>.</p>
+  <h3>SmartScreen warns about the .exe</h3>
+  <p>The standalone binary is unsigned, so Windows may warn on first run.
+  Verify the SHA-256 checksum from the release page, or use the script
+  release instead.</p>
+</section>
+</main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var btn=document.getElementById("menu-btn"),side=document.getElementById("sidebar");
+  btn.addEventListener("click",function(){side.classList.toggle("open");});
+  side.addEventListener("click",function(e){if(e.target.tagName==="A")side.classList.remove("open");});
+  var links=side.querySelectorAll("a"),map={};
+  links.forEach(function(a){map[a.getAttribute("href").slice(1)]=a;});
+  var obs=new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if(en.isIntersecting){
+        links.forEach(function(a){a.classList.remove("active");});
+        var a=map[en.target.id];if(a)a.classList.add("active");
+      }
+    });
+  },{rootMargin:"-20% 0px -70% 0px"});
+  document.querySelectorAll("main section[id]").forEach(function(s){obs.observe(s);});
+})();
+</script>
+</body>
+</html>

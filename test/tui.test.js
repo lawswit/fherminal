@@ -1,0 +1,394 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  renderCreateWallet, renderModePicker, renderPassword, renderMain,
+  paletteLines, reviewLines, stripAnsi, PALETTE_FLAT,
+} from '../src/tui/render.js';
+import { encryptSecret, decryptSecret, saveWallet, unlockWallet, listWallets } from '../src/tui/keystore.js';
+
+test('create vault screen carries original FHErminal identity', () => {
+  const frame = stripAnsi(renderCreateWallet(
+    { mode: 'new', name: 'testing', seed: '', focus: 3, status: 'Mode New wallet', statusOk: true }, 100));
+  assert.match(frame, /███████╗/); // ASCII FHErminal wordmark
+  assert.match(frame, /amounts encrypted · addresses honest/);
+  assert.match(frame, /Create your vault/);
+  assert.match(frame, /Forge a new vault/);
+  assert.match(frame, /forged locally, shown once/);
+  assert.match(frame, /▸ Forge vault/);
+  assert.doesNotMatch(frame, /New \/ Import Wallet|\[x\]/);
+});
+
+test('mode picker and password screens render masked input', () => {
+  assert.match(stripAnsi(renderModePicker({ modeIndex: 1 }, 90)), /Restore from an existing seed phrase/);
+  const pw = stripAnsi(renderPassword({ password: 'secret123', confirm: true }, 90));
+  assert.match(pw, /Confirm passphrase/);
+  assert.match(pw, /▓▓▓▓▓▓▓▓▓/);
+  assert.doesNotMatch(pw, /secret123/);
+  assert.match(pw, /\[ Seal vault \]/);
+  assert.match(pw, /\[ Back \]/);
+});
+
+test('main screen has status line, rail, cipher deck, ledger trail', () => {
+  const frame = stripAnsi(renderMain({
+    name: 'testing', address: '0x78e8F50000000000000000000000000000851a5a',
+    handle: '0xabc123handle456', network: 'BSC Testnet', sync: 'live',
+    gas: '0.083 / 0.158 gwei', relayer: 'relayer ●', adapterLabel: 'LOCAL SIMULATION',
+    balances: { public: 5000, confidential: 0, confidentialHandle: 'sim_handle_x' },
+    deckTitle: 'command deck', deckLines: paletteLines(0, 60),
+    activity: [], progress: 10, status: 'Working',
+  }, 130, 40));
+  for (const needle of ['FHErminal', 'chain 97', 'GUARD ARMED', 'balances', 'SEALED', 'OPEN',
+    'command deck', 'Send sealed', 'Seal funds', 'ledger trail', '(trail is empty)',
+    ': command deck', '10% Working', 'amounts encrypted ·', 'addresses honest']) {
+    assert.ok(frame.includes(needle), `missing ${needle}`);
+  }
+  assert.equal(PALETTE_FLAT.length, 10);
+});
+
+test('review lines show policy rejection and leak score', () => {
+  const lines = stripAnsi(reviewLines({
+    action: 'send', amount: 900, recipient: '0x1111', adapterLabel: 'LOCAL SIMULATION',
+    verdict: { allowed: false, reasons: ['amount 900 exceeds per-transaction cap 250'] },
+    leak: { level: 'high', score: 85, warnings: ['addresses remain public'] },
+  }, 70).join('\n'));
+  assert.match(lines, /\[GUARD ARMED\] spend REJECTED/);
+  assert.match(lines, /LEAK-CHECK: HIGH \(85\/100\)/);
+});
+
+test('keystore encrypts seed, wrong password fails, file is 0600', () => {
+  const enc = encryptSecret('test seed phrase value', 'correct horse');
+  assert.doesNotMatch(JSON.stringify(enc), /test seed/);
+  assert.equal(decryptSecret(enc, 'correct horse'), 'test seed phrase value');
+  assert.throws(() => decryptSecret(enc, 'wrong password'));
+
+  process.env.FHERMINAL_HOME = mkdtempSync(join(tmpdir(), 'fherminal-test-'));
+  const file = saveWallet(
+    { name: 'testing', address: '0x0000000000000000000000000000000000000001', mnemonic: 'alpha beta gamma' },
+    'correct horse');
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /alpha beta/);
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(listWallets().length, 1);
+  assert.equal(unlockWallet(file, 'correct horse').mnemonic, 'alpha beta gamma');
+  assert.throws(() => unlockWallet(file, 'nope nope'));
+  delete process.env.FHERMINAL_HOME;
+});
+
+import { spawnSync } from 'node:child_process';
+import { renderSeedBackup, fitFrame, visLen } from '../src/tui/render.js';
+
+test('frames fit rows-1 x cols-1 at 80x24, 100x30, 120x40 (never scroll)', () => {
+  const main = {
+    name: 'vault-1', address: '0x56c545758fAE45A698292828248269E206157b08',
+    gas: '0.100 gwei', adapterLabel: 'LOCAL SIMULATION',
+    balances: { public: 910, confidential: 52.5, confidentialHandle: '0xcf106978c144b656b4f0a2227e6ea4e6f032126ca0ff' },
+    deckTitle: 'command deck', activity: [{ type: 'wrap', amount: 100, status: 'simulated' }],
+    progress: 100, status: 'Ready',
+  };
+  for (const [w, h] of [[80, 24], [100, 30], [120, 40]]) {
+    const inner = w >= 110 ? (w - 1) - 30 - 26 - 2 - 4 : w - 5;
+    const frames = {
+      create: renderCreateWallet({ mode: 'new', name: 'v', focus: 3, status: 'ok', tick: 1 }, w, h),
+      mode: renderModePicker({ modeIndex: 0, tick: 1 }, w, h),
+      password: renderPassword({ password: 'x'.repeat(9), unlock: true, tick: 1 }, w, h),
+      seed: renderSeedBackup({ mnemonic: Array(12).fill('word').join(' '), tick: 1 }, w, h),
+      main: renderMain({ ...main, deckLines: paletteLines(0, inner, h < 30) }, w, h),
+    };
+    for (const [name, frame] of Object.entries(frames)) {
+      const lines = frame.split('\n');
+      assert.ok(lines.length <= h - 1, `${name} ${w}x${h}: ${lines.length} lines > ${h - 1}`);
+      for (const line of lines) {
+        assert.ok(visLen(line) <= w - 1, `${name} ${w}x${h}: line ${visLen(line)} cells > ${w - 1}`);
+      }
+      assert.ok(!frame.endsWith('\n'), `${name}: trailing newline would scroll`);
+    }
+  }
+  // Big ASCII only on roomy terminals; mini logo on 80x24.
+  assert.match(stripAnsi(renderCreateWallet({ mode: 'new', focus: 0, tick: 0 }, 120, 40)), /███████╗/);
+  assert.doesNotMatch(stripAnsi(renderCreateWallet({ mode: 'new', focus: 0, tick: 0 }, 80, 24)), /███████╗/);
+  assert.equal(fitFrame('a\nb\nc\nd', 80, 3).split('\n').length, 2);
+});
+
+test('PTY 80x24: alt-screen repaint in place, no stacked duplicate frames', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-pty-'));
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+out = b''
+def drain(t=0.6):
+    global out
+    end = time.time() + t
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.1)
+        if r:
+            try: out += os.read(fd, 65536)
+            except OSError: break
+drain(1.2)
+for keys in [b'\\x1b[B\\x1b[B\\x1b[B\\r', b'password123\\r', b'password123\\r', b'\\r', b':', b'\\x1b', b'q']:
+    os.write(fd, keys); drain(0.7)
+drain(1.0)
+try: os.waitpid(pid, 0)
+except Exception: pass
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 30000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  assert.ok(out.includes('\x1b[?1049h'), 'enters alternate screen');
+  assert.ok(out.includes('\x1b[?1049l'), 'leaves alternate screen on quit');
+  assert.ok(out.includes('\x1b[?25h'), 'cursor restored');
+  // Mini VT emulator: replay output on an 80x24 grid and count scrolls.
+  // A scroll = newline/carriage advance past the last row, or writing in
+  // the bottom-right cell. Stacked duplicate frames would scroll many times.
+  const ROWS = 24; const COLS = 80;
+  let row = 0; let col = 0; let scrolls = 0; let alt = false;
+  const grid = Array.from({ length: ROWS }, () => Array(COLS).fill(' '));
+  const re = /\x1b\[([0-9;?]*)([A-Za-z])|\r\n|\n|\r|./gsu;
+  let m;
+  while ((m = re.exec(out)) !== null) {
+    const tok = m[0];
+    if (m[2]) {
+      const params = m[1]; const cmd = m[2];
+      if (cmd === 'H') { const [r, c] = params.split(';').map(Number); row = (r || 1) - 1; col = (c || 1) - 1; }
+      else if (cmd === 'K') { for (let c = col; c < COLS; c += 1) grid[row][c] = ' '; }
+      else if (cmd === 'J') { for (let r = row; r < ROWS; r += 1) grid[r].fill(' '); }
+      else if (cmd === 'h' && params.includes('1049')) { alt = true; row = 0; col = 0; }
+      else if (cmd === 'l' && params.includes('1049')) { alt = false; row = 0; col = 0; }
+    } else if (tok === '\r\n' || tok === '\n') {
+      col = 0; row += 1;
+      if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; }
+    } else if (tok === '\r') { col = 0; }
+    else if (tok >= ' ') {
+      if (row < ROWS && col < COLS) grid[row][col] = tok;
+      col += 1;
+      if (col >= COLS) { col = 0; row += 1; if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; } }
+    }
+  }
+  assert.equal(scrolls, 0, `terminal scrolled ${scrolls}x — frames are stacking`);
+  assert.equal(alt, false, 'alternate screen left at exit');
+  const taglines = out.split('amounts encrypted').length - 1;
+  assert.ok(taglines <= 12, `tagline painted ${taglines}x — full-frame repaint per keystroke`);
+  assert.match(out, /Vault sealed/);
+});
+
+// ---- QA regression tests (PTY/VT audit) ----
+
+import { writeFileSync, symlinkSync, chmodSync } from 'node:fs';
+import { wrapText } from '../src/tui/render.js';
+import { createInputParser, bip39ChecksumValid } from '../src/tui/app.js';
+import { english } from 'viem/accounts';
+
+test('seed backup shows every word whole at 60x20 and 80x24 (12 and 24 words)', () => {
+  const words24 = ('abandon ability able about above absent absorb abstract absurd abuse access accident '
+    + 'account accuse achieve acid acoustic acquire across act action actor actress actual').split(' ');
+  for (const [w, h] of [[60, 20], [80, 24], [100, 30], [120, 40]]) {
+    for (const words of [words24.slice(0, 12), words24]) {
+      const frame = stripAnsi(renderSeedBackup({ mnemonic: words.join(' '), tick: 0 }, w, h));
+      words.forEach((word, i) => {
+        assert.ok(frame.includes(`${i + 1}. ${word}`), `${w}x${h} ${words.length}w: missing "${i + 1}. ${word}"`);
+      });
+      assert.ok(frame.split('\n').length <= h - 1);
+    }
+  }
+});
+
+test('small terminals keep guard verdict, leak-check, palette labels, GUARD ARMED', () => {
+  const review = {
+    action: 'send', amount: 900, recipient: '0x1111111111111111111111111111111111111111',
+    adapterLabel: 'LOCAL SIMULATION',
+    verdict: { allowed: false, reasons: ['amount 900 exceeds per-transaction cap 250'] },
+    leak: { level: 'high', score: 85, warnings: ['addresses remain public'] },
+  };
+  for (const [w, h] of [[60, 20], [80, 24]]) {
+    const inner = w - 5;
+    const frame = stripAnsi(renderMain({
+      name: 'vault', address: '0x1111111111111111111111111111111111111111', gas: '— local',
+      adapterLabel: 'LOCAL SIMULATION',
+      balances: { public: 4000, confidential: 1000, confidentialHandle: 'sim_handle_x' },
+      deckTitle: 'seal check', deckLines: reviewLines(review, inner),
+      activity: [], progress: 100, status: 'Ready',
+    }, w, h));
+    assert.match(frame, /GUARD ARMED/, `${w}x${h} header`);
+    assert.match(frame, /spend REJECTED/, `${w}x${h} verdict visible`);
+    assert.match(frame, /LEAK-CHECK: HIGH/, `${w}x${h} leak visible`);
+    const palette = stripAnsi(paletteLines(9, inner, true).join('\n'));
+    for (const label of ['SEALED', 'OPEN', 'SYSTEM', 'Send sealed', 'Leak-check',
+      'Seal funds', 'Faucet info', 'Settings', 'Address book', 'Seal vault']) {
+      assert.ok(palette.includes(label), `${w}x${h} palette missing ${label}`);
+    }
+  }
+});
+
+test('wrapText wraps long lines and visLen counts wide chars as 2 cells', () => {
+  const lines = wrapText('word '.repeat(30).trim(), 40);
+  assert.ok(lines.length > 1 && lines.every((l) => visLen(l) <= 40));
+  assert.equal(visLen('a你b'), 4);
+  assert.ok(wrapText('x'.repeat(100), 30).every((l) => visLen(l) <= 30));
+});
+
+test('keystore refuses overwrite, name collisions, symlinks; filters malformed files', () => {
+  process.env.FHERMINAL_HOME = mkdtempSync(join(tmpdir(), 'fherminal-ks-'));
+  const dir = process.env.FHERMINAL_HOME;
+  const addr = '0x' + '1'.repeat(40);
+  const file = saveWallet({ name: 'vault1', address: addr, mnemonic: 'alpha bravo charlie' }, 'password-one');
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(dir).mode & 0o777, 0o700, 'dir 0700');
+    assert.equal(statSync(file).mode & 0o777, 0o600, 'file 0600');
+  }
+  // Second vault, same name: refused, first vault intact.
+  assert.throws(
+    () => saveWallet({ name: 'vault1', address: addr, mnemonic: 'other seed words' }, 'password-two'),
+    /already exists/);
+  assert.equal(unlockWallet(file, 'password-one').mnemonic, 'alpha bravo charlie');
+  // Sanitized-name collision (a/b vs a-b) also refused, not silently merged.
+  saveWallet({ name: 'a/b', address: addr, mnemonic: 'first seed here' }, 'password-one');
+  assert.throws(
+    () => saveWallet({ name: 'a-b', address: addr, mnemonic: 'second seed here' }, 'password-two'),
+    /already exists/);
+  // Different name: second vault coexists.
+  saveWallet({ name: 'vault2', address: addr, mnemonic: 'second vault seed' }, 'password-two');
+  assert.deepEqual(listWallets().map((w) => w.name), ['a-b', 'vault1', 'vault2']);
+  // Weak passphrase rejected at the API too.
+  assert.throws(() => saveWallet({ name: 'weak', address: addr, mnemonic: 'x y z' }, 'short'), /at least 8/);
+  assert.throws(() => encryptSecret('secret', 'short'), /at least 8/);
+  // Malformed JSON files are not listed as wallets.
+  writeFileSync(join(dir, 'broken.json'), '{nope');
+  writeFileSync(join(dir, 'empty.json'), '{}');
+  assert.equal(listWallets().length, 3);
+  // Tampered ciphertext rejected.
+  const w = JSON.parse(readFileSync(file, 'utf8'));
+  w.encrypted.data = '00' + w.encrypted.data.slice(2);
+  writeFileSync(join(dir, 'tampered.json'), JSON.stringify(w));
+  assert.throws(() => unlockWallet(join(dir, 'tampered.json'), 'password-one'));
+  assert.equal(listWallets().length, 4, 'tampered file has valid meta shape; unlock is what rejects it');
+  if (process.platform !== 'win32') {
+    // Symlink at the vault path is never written through.
+    const victim = join(dir, 'victim.txt');
+    writeFileSync(victim, 'ORIGINAL');
+    symlinkSync(victim, join(dir, 'evil.json'));
+    assert.throws(
+      () => saveWallet({ name: 'evil', address: addr, mnemonic: 'alpha bravo charlie' }, 'password-one'),
+      /already exists/);
+    assert.equal(readFileSync(victim, 'utf8'), 'ORIGINAL');
+    chmodSync(dir, 0o755);
+    saveWallet({ name: 'loose', address: addr, mnemonic: 'alpha bravo charlie' }, 'password-one');
+    assert.equal(statSync(dir).mode & 0o777, 0o700, 'pre-existing loose dir tightened');
+  }
+  delete process.env.FHERMINAL_HOME;
+});
+
+test('input parser: split escapes, unknown CSI ignored, bracketed paste, lone Esc', () => {
+  const p = createInputParser();
+  assert.deepEqual(p.push('\x1b'), []); // incomplete: buffered, not a quit
+  assert.deepEqual(p.push('[B'), ['\x1b[B']); // completes as arrow-down
+  assert.deepEqual(p.push('\x1b[3~'), ['delete']); // never typed as "[3~"
+  assert.deepEqual(p.push('\x1bOP\x1b[11~a'), ['a']); // F-keys ignored
+  assert.deepEqual(p.push('\x1b[200~hello world\x1b[201~'), [{ paste: 'hello world' }]);
+  assert.deepEqual(p.push('\x1b[Z'), ['shift-tab']);
+  const p2 = createInputParser();
+  assert.deepEqual(p2.push('\x1b'), []);
+  assert.deepEqual(p2.flush(), ['\x1b']); // lone Esc after timeout
+});
+
+test('BIP39 checksum: published test vector valid, mutated last word invalid', () => {
+  // Published BIP39 test vector (zero entropy), not anyone's real seed.
+  const valid = [...Array(11).fill('abandon'), 'about'];
+  const invalid = [...Array(11).fill('abandon'), 'zoo'];
+  assert.equal(bip39ChecksumValid(valid, english), true);
+  assert.equal(bip39ChecksumValid(invalid, english), false);
+  assert.equal(bip39ChecksumValid(Array(12).fill('notaword'), english), false);
+  assert.equal(bip39ChecksumValid(valid.slice(0, 11), english), false);
+});
+
+test('PTY 60x20: wrap, auditor stranger view, address book add/pick, lock/unlock, 2nd vault, scroll=0', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-pty2-'));
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')} + '/vault'
+    os.execvp('sh', ['sh', '-c', 'printf "ORIGINAL-MARKER\\\\n"; exec node src/cli.js tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 20, 60, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+D = b'\\x1b[B'; U = b'\\x1b[A'; E = b'\\r'; ESC = b'\\x1b'
+steps = [
+  D+D+D+E, b'password123\\r', b'password123\\r', E,          # create -> seed -> main
+  b':', D+D+D+D+E, b'100\\r', E, ESC,                        # palette -> seal funds 100 -> info -> balances
+  b':', U+U+U+E, E, b'\\x15view\\r', ESC,                    # auditor form -> view (stranger)
+  b':', D*7+E, b'a', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
+  b'l', b'wrong-password\\r', b'password123\\r',              # lock, wrong pw, unlock
+  b'l', b'\\x0e', D+E, b'vault2\\r', D+D+E, b'password123\\r', b'password123\\r', E,  # Ctrl+N second vault
+  b'l', b'\\t', b'password123\\r',                           # lock, Tab switch vault, unlock
+  b'q',
+]
+for keys in steps:
+    os.write(fd, keys); drain()
+drain(0.8)
+try:
+    _, status = os.waitpid(pid, os.WNOHANG)
+    if status == 0 and os.waitpid(pid, os.WNOHANG)[0] == 0:
+        pass
+except Exception:
+    pass
+sys.stdout.buffer.write(out)
+`.replaceAll('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  for (const needle of ['WRAP OK', 'not authorized', 'ADDRESS BOOK', 'SEND SEALED',
+    'Wrong passphrase', 'vault2', 'ORIGINAL-MARKER', 'Vault sealed']) {
+    assert.ok(out.includes(needle), `PTY output missing ${needle}`);
+  }
+  assert.ok(out.includes('\x1b[?1049h') && out.includes('\x1b[?1049l'), 'alt screen enter/leave');
+  assert.ok(out.includes('\x1b[?2004h') && out.includes('\x1b[?2004l'), 'bracketed paste on/off');
+  // VT replay at 60x20: scrolls in alt screen must be 0, screen restored.
+  const ROWS = 20; const COLS = 60;
+  let row = 0; let col = 0; let scrolls = 0; let alt = false; let saved = null;
+  let grid = Array.from({ length: ROWS }, () => Array(COLS).fill(' '));
+  const re = /\x1b\[([0-9;?]*)([A-Za-z])|\r\n|\n|\r|./gsu;
+  let m;
+  while ((m = re.exec(out)) !== null) {
+    const tok = m[0];
+    if (m[2]) {
+      const params = m[1]; const cmd = m[2];
+      if (cmd === 'H') { const [r, c] = params.split(';').map(Number); row = (r || 1) - 1; col = (c || 1) - 1; }
+      else if (cmd === 'K') { for (let c = col; c < COLS; c += 1) grid[row][c] = ' '; }
+      else if (cmd === 'J') { for (let r = row; r < ROWS; r += 1) grid[r].fill(' '); }
+      else if (cmd === 'h' && params.includes('1049')) { saved = grid; grid = Array.from({ length: ROWS }, () => Array(COLS).fill(' ')); alt = true; row = 0; col = 0; }
+      else if (cmd === 'l' && params.includes('1049')) { if (saved) grid = saved; alt = false; row = 1; col = 0; }
+    } else if (tok === '\r\n' || tok === '\n') {
+      col = 0; row += 1;
+      if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; }
+    } else if (tok === '\r') { col = 0; }
+    else if (tok >= ' ') {
+      if (row < ROWS && col < COLS) grid[row][col] = tok;
+      col += 1;
+      if (col >= COLS) { col = 0; row += 1; if (row >= ROWS) { if (alt) scrolls += 1; row = ROWS - 1; } }
+    }
+  }
+  assert.equal(scrolls, 0, `terminal scrolled ${scrolls}x at 60x20`);
+  assert.equal(alt, false, 'alternate screen left at exit');
+  const restored = grid.map((r) => r.join('')).join('\n');
+  assert.match(restored, /ORIGINAL-MARKER/, 'original screen restored');
+  assert.doesNotMatch(restored, /command deck/, 'no alt-frame residue after quit');
+});
