@@ -67,6 +67,10 @@ td code{white-space:normal}
   main{padding:28px 22px 72px}
 }
 
+figure.shot{margin:20px 0 24px;max-width:860px}
+figure.shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#0d110d}
+figure.shot figcaption{font-family:var(--mono);font-size:13px;color:var(--muted);line-height:1.7;margin-top:10px}
+figure.shot figcaption b{color:var(--amber);font-weight:700}
 @keyframes shimmer{0%,100%{background-position:110% 0}50%{background-position:-10% 0}}
 .rv{opacity:0;transform:translateY(16px);transition:opacity .65s ease,transform .65s cubic-bezier(.22,.8,.3,1)}
 .rv.in{opacity:1;transform:none}
@@ -197,11 +201,23 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
     <li>Back up the seed phrase shown once, offline. Anyone with the seed owns the vault.</li>
     <li>Confirm the backup to enter the main screen.</li>
   </ol>
+  <figure class="shot">
+    <img src="img/01-welcome.png" alt="FHErminal TUI welcome screen: ASCII logo and Create your vault menu with vault path, vault name, seed phrase, and Forge vault rows" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 1.</b> Run <code>node fherminal.mjs</code>. Arrow keys move, Enter selects or edits. Pick the vault path (forge a new vault or restore from a seed), name the vault, then choose <strong>Forge vault</strong>.</figcaption>
+  </figure>
   <h3>Restore a vault</h3>
   <p>Choose <strong>Restore vault</strong> and enter an existing seed phrase.
   The phrase is validated with its BIP39 checksum, so a typo is rejected
   instead of silently opening a different, empty vault. Then set a fresh
   password for this device.</p>
+  <figure class="shot">
+    <img src="img/02-password.png" alt="FHErminal TUI passphrase screen with masked input and Seal vault and Back buttons" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 2.</b> Set a passphrase (at least 8 characters) and confirm it. Input is masked; the passphrase encrypts the keystore and is never stored.</figcaption>
+  </figure>
+  <figure class="shot">
+    <img src="img/03-seed-backup.png" alt="FHErminal TUI seed backup screen showing twelve numbered example words and a warning to write the seed down" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 3.</b> Write the seed phrase down offline — it is shown once and never stored in plaintext. Press Enter only when the backup is done. <em>Example words shown; never share or reuse a real seed.</em></figcaption>
+  </figure>
   <h3>Unlock and lock</h3>
   <p>On later launches, <strong>Unseal</strong> with your password. The
   keystore lives under <code>~/.fherminal/</code> (directory mode 0700, file
@@ -221,10 +237,18 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
   on the right. A status header shows the chain (97, BSC testnet), gas, and
   whether the spend guard is armed. On narrow terminals the layout collapses
   to a single readable column.</p>
+  <figure class="shot">
+    <img src="img/04-main.png" alt="FHErminal TUI main screen: cipher deck with confidential and public balances, vault rail, and ledger trail" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 4.</b> The cipher deck: sealed (confidential) and open (public) balances side by side, guard status in the header, and the ledger trail on the right. Screenshot uses the labeled local simulation.</figcaption>
+  </figure>
   <p>Press <code>:</code> to open the command deck. Actions are grouped as
   <strong>SEALED</strong> (wrap, confidential send, auditor), <strong>OPEN</strong>
   (unwrap, address book), and <strong>SYSTEM</strong> (spend guard, settings,
   lock). Arrow keys move, Enter confirms, Esc goes back.</p>
+  <figure class="shot">
+    <img src="img/05-palette.png" alt="FHErminal TUI command deck with SEALED, OPEN, and SYSTEM action groups" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 5.</b> Press <code>:</code> to open the command deck. Actions are grouped <strong>SEALED</strong>, <strong>OPEN</strong>, and <strong>SYSTEM</strong>; arrow keys move, Enter runs, Esc closes.</figcaption>
+  </figure>
   <p>From the CLI, the same view is one command:</p>
   <pre><code>node fherminal.mjs dashboard                 # local simulation
 node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre>
@@ -244,6 +268,10 @@ node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre
   exactly what the <a href="#leak-check">leak-check</a> watches: sending the
   same amount you just wrapped, minutes later, is a strong correlation even
   though both amounts are encrypted.</p>
+  <figure class="shot">
+    <img src="img/06-seal.png" alt="FHErminal TUI seal check review screen for wrapping 1000 cUSDT before confirmation" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 6.</b> Seal funds: enter an amount, review the seal check, then press Enter to execute. The wrap event is public; the sealed amount is ciphertext.</figcaption>
+  </figure>
   <p>Amounts are plain decimals with at most 6 decimal places, matching the
   token. Invalid amounts, addresses, or adapters are rejected with a clear
   one-line error and a non-zero exit code — never a silent fallback.</p>
@@ -287,6 +315,10 @@ node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre
   <pre><code>node fherminal.mjs policy    # show the active policy
 node fherminal.mjs send 0xRecipient… 900
 # REJECTED by policy guard: 900 exceeds per-tx cap 250</code></pre>
+  <figure class="shot">
+    <img src="img/07-send-rejected.png" alt="FHErminal TUI review screen rejecting a 900 cUSDT send above the 250 per-transaction cap, with leak-check score" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 7.</b> Every send is reviewed before broadcast. Here 900 exceeds the 250 per-transaction cap, so the guard rejects it and nothing is sent; the leak-check score is shown on the same screen.</figcaption>
+  </figure>
   <p>The same policy is mirrored on chain by the
   <code>FHErminalPolicy</code> contract, whose <code>checkSpend</code> verdicts
   were exercised live in five cases (allowed, above cap, disclosure required,
@@ -307,6 +339,10 @@ node fherminal.mjs send 0xRecipient… 900
   </ul>
   <pre><code>node fherminal.mjs leak-check 1000 --wrap-amount 1000 --minutes-since-wrap 5
 # leak score HIGH 85/100 — vary the amount and wait before sending</code></pre>
+  <figure class="shot">
+    <img src="img/08-leak-check.png" alt="FHErminal TUI leak-check result scoring HIGH 60 of 100 with metadata warnings" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 8.</b> Leak-check explains its score in plain language: sending exactly the amount you just wrapped lets an observer correlate the two public events, even though both amounts stay encrypted.</figcaption>
+  </figure>
   <p>Flags: <code>--wrap-amount &lt;n&gt;</code>,
   <code>--minutes-since-wrap &lt;n&gt;</code>, <code>--reused</code>,
   <code>--fresh</code>, <code>--private-rpc</code>. The send flow runs the
@@ -327,6 +363,10 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     <li>Strangers see ciphertext handles, not amounts — an unauthorized <code>audit view</code> is refused.</li>
     <li>Sends above the audit threshold require disclosure to the granted auditor.</li>
   </ul>
+  <figure class="shot">
+    <img src="img/09-auditor.png" alt="FHErminal TUI auditor view showing authorized view-only access, sealed balance, and canSpend false" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 9.</b> A granted auditor sees the sealed balance and history with <code>canSpend false</code> — selective disclosure with no path to move funds.</figcaption>
+  </figure>
   <div class="callout">
     <p><strong>NOT VERIFIED yet:</strong> mirroring auditor grants into the
     on-chain Zama ACL. The grant registry exists on chain in
@@ -392,6 +432,10 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   network configuration. The TUI settings screen lets you review the RPC
   endpoint; remember that a public RPC sees your IP — the leak-check counts
   that exposure, and a private RPC removes it.</p>
+  <figure class="shot">
+    <img src="img/10-settings.png" alt="FHErminal TUI settings screen showing the BSC testnet RPC URL field" loading="lazy" width="1264" height="602">
+    <figcaption><b>Step 10.</b> Settings shows the active RPC endpoint for BSC testnet (chain 97). A public RPC sees your IP; the leak-check counts that exposure.</figcaption>
+  </figure>
   <p>Environment variables live in <code>.env.local</code> (gitignored):
   <code>FHERMINAL_PRIVATE_KEY</code> for live mode. Testnet only — never a
   mainnet key, never a seed phrase in a file or chat.</p>
@@ -536,7 +580,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
 (function(){
   "use strict";
   var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var targets=document.querySelectorAll("main section > h1,main section > h2,main section > .callout,main section > pre,main section > .table-scroll");
+  var targets=document.querySelectorAll("main section > h1,main section > h2,main section > .callout,main section > pre,main section > .table-scroll,main section > figure.shot");
   if(reduced||!("IntersectionObserver" in window)){
     targets.forEach(function(el){el.classList.add("in");});
   }else{
