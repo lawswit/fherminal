@@ -1,5 +1,18 @@
 # FHErminal
 
+![FHErminal](docs/img/social-preview.png)
+
+[![Tests](https://img.shields.io/badge/tests-42%20passing-brightgreen)](test/)
+[![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**[Website](https://lawswit.github.io/fherminal/) · [Docs](https://lawswit.github.io/fherminal/docs/) · [Download release](https://github.com/lawswit/fherminal/releases)**
+
+![FHErminal TUI cipher deck](docs/img/04-main.png)
+
+![FHErminal website](docs/img/web-hero.png)
+
+
 ```
 ███████╗██╗  ██╗███████╗██████╗ ███╗   ███╗██╗███╗   ██╗ █████╗ ██╗
 ██╔════╝██║  ██║██╔════╝██╔══██╗████╗ ████║██║████╗  ██║██╔══██╗██║
