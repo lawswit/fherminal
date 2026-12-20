@@ -330,3 +330,89 @@ test('CLI: demo refuses zama; invalid zama input rejected before any live call',
   // Valid-address zama grant is a live ACL delegation tx now
   // (evidence/auditor-acl.md); tests must not broadcast it.
 });
+
+// --- CLI wallet + audit parity with TUI ---
+
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
+function cliEnv(env, ...args) {
+  const r = spawnSync(process.execPath, [CLI, ...args], {
+    encoding: 'utf8', input: '', timeout: 30000,
+    env: { ...process.env, ...env },
+  });
+  return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+}
+const TEST_SEED = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+const TEST_SEED_ADDR = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
+
+test('CLI wallet: create/address/export/forgot with env passphrase, seed gated', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-cli-'));
+  const env = { FHERMINAL_HOME: home, FHERMINAL_PASSPHRASE: 'test-pass-123' };
+
+  const created = cliEnv(env, 'wallet', 'create', 'demo1');
+  assert.equal(created.status, 0, created.out);
+  assert.match(created.out, /Vault "demo1" created/);
+  assert.match(created.out, /Seed phrase not shown/);
+  assert.ok(existsSync(join(home, 'demo1.json')));
+  const stored = readFileSync(join(home, 'demo1.json'), 'utf8');
+  assert.doesNotMatch(stored, /test-pass-123/, 'passphrase never stored');
+
+  // Duplicate name refused, never overwritten.
+  assert.notEqual(cliEnv(env, 'wallet', 'create', 'demo1').status, 0);
+
+  const addr = cliEnv(env, 'wallet', 'address', 'demo1');
+  assert.equal(addr.status, 0);
+  assert.match(addr.out, /demo1\s+0x[0-9a-fA-F]{40}/);
+
+  const exported = cliEnv(env, 'wallet', 'export', 'demo1');
+  assert.equal(exported.status, 0, exported.out);
+  assert.match(exported.out, /Private key is never printed/);
+  assert.match(exported.out, /Seed phrase not shown/);
+
+  const shown = cliEnv(env, 'wallet', 'export', 'demo1', '--show-seed');
+  assert.equal(shown.status, 0);
+  assert.match(shown.out, /Seed phrase \(write it down offline/);
+  const seedLine = shown.out.split('\n').find((l) => l.trim().split(/\s+/).length === 12);
+  assert.ok(seedLine, '12-word seed printed only with --show-seed');
+  assert.doesNotMatch(stored, new RegExp(seedLine.trim().split(/\s+/)[0] + ' '), 'seed not plaintext in keystore');
+
+  const wrong = cliEnv({ ...env, FHERMINAL_PASSPHRASE: 'wrong-pass' }, 'wallet', 'export', 'demo1');
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.out, /wrong passphrase/);
+
+  // Forgot: explains no reset, restores from seed, old vault untouched.
+  const before = readFileSync(join(home, 'demo1.json'), 'utf8');
+  const forgot = cliEnv({ ...env, FHERMINAL_SEED: TEST_SEED }, 'wallet', 'forgot');
+  assert.equal(forgot.status, 0, forgot.out);
+  assert.match(forgot.out, /cannot be reset or recovered/);
+  assert.match(forgot.out, new RegExp(TEST_SEED_ADDR));
+  assert.equal(readFileSync(join(home, 'demo1.json'), 'utf8'), before);
+  assert.ok(existsSync(join(home, 'wallet-restored.json')));
+
+  // Bad checksum seed rejected; short passphrase rejected; usage errors.
+  const badSeed = cliEnv({ ...env, FHERMINAL_SEED: TEST_SEED.replace(/about$/, 'abandon') }, 'wallet', 'restore', 'x1');
+  assert.notEqual(badSeed.status, 0);
+  assert.match(badSeed.out, /invalid seed phrase/);
+  assert.notEqual(cliEnv({ FHERMINAL_HOME: home, FHERMINAL_PASSPHRASE: 'short' }, 'wallet', 'create', 'x2').status, 0);
+  for (const args of [['wallet'], ['wallet', 'bogus'], ['wallet', 'create', 'a', 'b'], ['wallet', 'address', 'nope'], ['wallet', 'export', 'demo1', '--bogus']]) {
+    assert.notEqual(cliEnv(env, ...args).status, 0, `${args} should fail`);
+  }
+});
+
+test('CLI audit revoke/status + help/settings ACL live verified', () => {
+  const status = cli('audit', 'status', AUD);
+  assert.equal(status.status, 0, status.out);
+  assert.match(status.out, /"isActive": false/);
+  const revoke = cli('audit', 'revoke', AUD);
+  assert.equal(revoke.status, 0, revoke.out);
+  assert.match(revoke.out, /status=simulated/);
+  assert.notEqual(cli('audit', 'revoke', '0x123').status, 0);
+  assert.notEqual(cli('audit', 'status', ZERO).status, 0);
+  const help = cli('--help').out;
+  assert.match(help, /auditor ACL delegation LIVE VERIFIED/);
+  assert.match(help, /FHE guard cap comparison LIVE VERIFIED/);
+  assert.match(help, /wallet forgot/);
+  assert.doesNotMatch(help, /auditor ACL on-chain NOT VERIFIED/);
+  assert.match(cli('settings', '--adapter', 'zama').out, /LIVE VERIFIED \(Zama ACL delegation/);
+});

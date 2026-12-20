@@ -15,6 +15,8 @@ import { DEFAULT_POLICY, evaluateSpend, spentOnDay } from './core/policy.js';
 import { leakCheck } from './core/leakcheck.js';
 import { assertAddress, parseAmountArg } from './core/validate.js';
 import { ZAMA_BSC_TESTNET } from './config.js';
+import { listWallets, saveWallet, unlockWallet, walletPath, MIN_PASSWORD } from './tui/keystore.js';
+import { createHash } from 'node:crypto';
 
 const DEMO_RECIPIENT = '0x1111111111111111111111111111111111111111';
 const DEMO_AUDITOR = '0x2222222222222222222222222222222222222222';
@@ -132,6 +134,202 @@ async function runDemo(adapter, policy) {
   console.log('Live path: Zama adapter on BSC testnet — proof loop VERIFIED, tx hashes in evidence/proof-loop.md.');
 }
 
+
+// --- Wallet commands (same keystore as the TUI: ~/.fherminal/*.json) ---
+// Passphrase: FHERMINAL_PASSPHRASE env, else hidden TTY prompt.
+// Seed input: FHERMINAL_SEED env, else hidden TTY prompt.
+// Seed is printed ONLY with explicit --show-seed or a yes at the prompt.
+
+function bip39ChecksumValid(words, wordlist) {
+  if (![12, 15, 18, 21, 24].includes(words.length)) return false;
+  let bits = '';
+  for (const w of words) {
+    const idx = wordlist.indexOf(w);
+    if (idx === -1) return false;
+    bits += idx.toString(2).padStart(11, '0');
+  }
+  const csLen = bits.length / 33;
+  const entropyBits = bits.slice(0, bits.length - csLen);
+  const entropy = Buffer.alloc(entropyBits.length / 8);
+  for (let i = 0; i < entropy.length; i += 1) {
+    entropy[i] = parseInt(entropyBits.slice(i * 8, i * 8 + 8), 2);
+  }
+  const hashBits = [...createHash('sha256').update(entropy).digest()]
+    .map((b) => b.toString(2).padStart(8, '0')).join('');
+  return hashBits.slice(0, csLen) === bits.slice(bits.length - csLen);
+}
+
+const normalizeSeed = (v) => String(v || '').trim().toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+
+async function deriveAddress(mnemonic) {
+  const { mnemonicToAccount, english } = await import('viem/accounts');
+  const words = normalizeSeed(mnemonic).split(' ');
+  if (!bip39ChecksumValid(words, english)) {
+    throw new Error('invalid seed phrase — unknown word or bad BIP39 checksum');
+  }
+  return mnemonicToAccount(words.join(' ')).address;
+}
+
+/** Hidden TTY prompt (echoes * for passphrase, nothing for seed). */
+function promptHidden(label, { mask = true } = {}) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error('no interactive terminal: set FHERMINAL_PASSPHRASE (and FHERMINAL_SEED for restore) in the environment, or run in a TTY');
+  }
+  return new Promise((resolve, reject) => {
+    const stdin = process.stdin;
+    let value = '';
+    process.stdout.write(label);
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding('utf8');
+    const done = (fn, arg) => {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.removeListener('data', onData);
+      process.stdout.write('\n');
+      fn(arg);
+    };
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n') return done(resolve, value);
+        if (ch === '\x03') return done(reject, new Error('cancelled'));
+        if (ch === '\x7f' || ch === '\b') {
+          if (value) { value = value.slice(0, -1); if (mask) process.stdout.write('\b \b'); }
+        } else if (ch >= ' ') {
+          value += ch;
+          if (mask) process.stdout.write('*');
+        }
+      }
+    };
+    stdin.on('data', onData);
+  });
+}
+
+async function getPassphrase({ confirm = false } = {}) {
+  const env = process.env.FHERMINAL_PASSPHRASE;
+  if (env) {
+    if (env.length < MIN_PASSWORD) throw new Error(`passphrase must be at least ${MIN_PASSWORD} characters`);
+    return env;
+  }
+  const first = await promptHidden('Passphrase: ');
+  if (first.length < MIN_PASSWORD) throw new Error(`passphrase must be at least ${MIN_PASSWORD} characters`);
+  if (confirm) {
+    const second = await promptHidden('Confirm passphrase: ');
+    if (second !== first) throw new Error('passphrases do not match');
+  }
+  return first;
+}
+
+async function getSeed() {
+  if (process.env.FHERMINAL_SEED) return normalizeSeed(process.env.FHERMINAL_SEED);
+  return normalizeSeed(await promptHidden('Seed phrase (input hidden): ', { mask: false }));
+}
+
+async function maybeShowSeed(mnemonic, showSeed) {
+  let show = showSeed;
+  if (!show && process.stdin.isTTY && process.stdout.isTTY) {
+    const answer = await promptHidden('Show seed phrase now for backup? [y/N] ', { mask: false });
+    show = /^y(es)?$/i.test(answer.trim());
+  }
+  if (show) {
+    console.log('  Seed phrase (write it down offline, never share it):');
+    console.log(`  ${mnemonic}`);
+  } else {
+    console.log('  Seed phrase not shown. Export it later with: wallet export --show-seed');
+  }
+}
+
+function pickWallet(name) {
+  const wallets = listWallets();
+  if (!wallets.length) throw new Error('no vault found — create one with `wallet create` or restore with `wallet restore`');
+  if (name) {
+    const found = wallets.find((w) => w.name === name);
+    if (!found) throw new Error(`vault "${name}" not found (have: ${wallets.map((w) => w.name).join(', ')})`);
+    return found;
+  }
+  if (wallets.length > 1) {
+    throw new Error(`multiple vaults (${wallets.map((w) => w.name).join(', ')}) — pass a vault name`);
+  }
+  return wallets[0];
+}
+
+function uniqueRestoredName() {
+  const names = new Set(listWallets().map((w) => w.name));
+  if (!names.has('wallet-restored')) return 'wallet-restored';
+  for (let i = 2; ; i += 1) {
+    if (!names.has(`wallet-restored-${i}`)) return `wallet-restored-${i}`;
+  }
+}
+
+async function walletCommand(rest) {
+  const [sub, ...subRest] = rest;
+  const usage = 'wallet create|restore|export|address|forgot [name] [--show-seed]';
+  if (!['create', 'restore', 'export', 'address', 'forgot'].includes(sub)) {
+    throw new UsageError(`usage: ${usage}`);
+  }
+  const { pos, flags } = positionals(subRest, {
+    allowedFlags: sub === 'create' || sub === 'export' ? ['--show-seed'] : [],
+    usage: `wallet ${sub} [name]${sub === 'create' || sub === 'export' ? ' [--show-seed]' : ''}`,
+  });
+  if (pos.length > 1) throw new UsageError(`expected at most 1 argument, got ${pos.length}\nusage: ${usage}`);
+  const name = pos[0];
+
+  if (sub === 'address') {
+    const wallets = name ? [pickWallet(name)] : listWallets();
+    if (!wallets.length) throw new Error('no vault found — create one with `wallet create`');
+    for (const w of wallets) console.log(`${w.name}  ${w.address}  ${w.file}`);
+    return;
+  }
+
+  if (sub === 'create') {
+    const { generateMnemonic, english } = await import('viem/accounts');
+    const mnemonic = generateMnemonic(english);
+    const address = await deriveAddress(mnemonic);
+    const vaultName = name || 'wallet';
+    const passphrase = await getPassphrase({ confirm: true });
+    const file = saveWallet({ name: vaultName, address, mnemonic }, passphrase);
+    console.log(`Vault "${vaultName}" created.`);
+    console.log(`  Address : ${address}`);
+    console.log(`  Keystore: ${file} (scrypt + AES-256-GCM, passphrase never stored)`);
+    await maybeShowSeed(mnemonic, flags.has('--show-seed'));
+    return;
+  }
+
+  if (sub === 'forgot') {
+    console.log('Forgot passphrase: a passphrase cannot be reset or recovered.');
+    console.log('It only encrypts the local keystore. Restore the same vault');
+    console.log('from your 12-word seed phrase with a new passphrase; the old');
+    console.log('vault file is left untouched.');
+  }
+
+  if (sub === 'restore' || sub === 'forgot') {
+    const mnemonic = await getSeed();
+    const address = await deriveAddress(mnemonic);
+    const vaultName = name || (sub === 'forgot' ? uniqueRestoredName() : 'wallet-restored');
+    const passphrase = await getPassphrase({ confirm: true });
+    const file = saveWallet({ name: vaultName, address, mnemonic }, passphrase);
+    console.log(`Vault "${vaultName}" restored.`);
+    console.log(`  Address : ${address}`);
+    console.log(`  Keystore: ${file}`);
+    return;
+  }
+
+  // export: address + keystore path; seed only on explicit confirmation.
+  const meta = pickWallet(name);
+  const passphrase = await getPassphrase();
+  let unlocked;
+  try {
+    unlocked = unlockWallet(meta.file, passphrase);
+  } catch {
+    throw new Error('wrong passphrase — vault stays sealed');
+  }
+  console.log(`Vault "${meta.name}"`);
+  console.log(`  Address : ${meta.address}`);
+  console.log(`  Keystore: ${meta.file}`);
+  console.log('  Private key is never printed.');
+  await maybeShowSeed(unlocked.mnemonic, flags.has('--show-seed'));
+}
+
 const HELP = `FHErminal — terminal-first confidential wallet (BNB Chain, Zama track)
 
 Usage: node src/cli.js <command> [args] [--adapter local|zama]
@@ -141,7 +339,16 @@ Commands:
   wrap <amount>             Shield public -> confidential
   send <to> <amount> [--audit]  Confidential send (policy guard + leak-check)
   unwrap <amount>           Confidential -> public
-  audit grant <address>     Grant auditor selective disclosure (view-only)
+  wallet create [name] [--show-seed]
+                            Create vault (same keystore as TUI)
+  wallet restore [name]     Restore vault from seed phrase
+  wallet forgot [name]      Passphrase cannot be reset; restore from seed
+  wallet export [name] [--show-seed]
+                            Address + keystore path; seed only if confirmed
+  wallet address [name]     List vault name(s) and address(es)
+  audit grant <address>     Grant auditor ACL decryption delegation
+  audit revoke <address>    Revoke auditor ACL delegation
+  audit status <address>    Auditor ACL delegation status
   audit view <address>      Show what an authorized auditor can see
   policy                    Show agent spend-guard policy
   leak-check <amount> [--wrap-amount <n>] [--minutes-since-wrap <n>]
@@ -156,7 +363,13 @@ Commands:
 Notes:
   Default adapter is the LOCAL SIMULATION (labeled, no fake tx hashes).
   --adapter zama selects the Zama BSC-testnet adapter: live proof loop
-  VERIFIED (evidence/proof-loop.md); auditor ACL on-chain NOT VERIFIED.
+  VERIFIED (evidence/proof-loop.md); auditor ACL delegation LIVE VERIFIED
+  (evidence/auditor-acl.md: auditor decrypts, cannot spend, revoke works);
+  FHE guard cap comparison LIVE VERIFIED at
+  0x5f354bf9200a386ee861dc344b0af52e101a5513 (evidence/fhe-guard.md).
+  Wallet passphrase: FHERMINAL_PASSPHRASE env or hidden prompt; seed
+  input: FHERMINAL_SEED env or hidden prompt; seed prints only with
+  --show-seed or an explicit yes. Vaults live in ~/.fherminal/.
   Amounts are plain decimals with at most 6 decimal places.
   Privacy boundary: amounts/balances encrypted; addresses + timing public.
   Exit codes: 0 success, 1 runtime/policy rejection, 2 usage error.`;
@@ -304,16 +517,30 @@ async function main() {
     }
     case 'audit': {
       const [sub, ...subRest] = rest;
-      if (sub !== 'grant' && sub !== 'view') {
-        throw new UsageError('usage: audit grant|view <address>');
+      if (!['grant', 'revoke', 'status', 'view'].includes(sub)) {
+        throw new UsageError('usage: audit grant|revoke|status|view <address>');
       }
       const { pos } = positionals(subRest, { usage: `audit ${sub} <address>` });
       expectCount(pos, 1, `audit ${sub} <address>`);
       const address = assertAddress(pos[0], 'auditor address');
       if (sub === 'grant') printReceipt(await adapter.grantAuditor(address));
-      else console.log(JSON.stringify(await adapter.auditorView(address), null, 2));
+      else if (sub === 'revoke') printReceipt(await adapter.revokeAuditor(address));
+      else if (sub === 'status') {
+        if (typeof adapter.delegationStatus === 'function') {
+          console.log(JSON.stringify(await adapter.delegationStatus(address), null, 2));
+        } else {
+          const view = await adapter.auditorView(address);
+          console.log(JSON.stringify({
+            auditor: address, isActive: view.authorized, canSpend: false,
+            mode: 'local-simulation',
+          }, null, 2));
+        }
+      } else console.log(JSON.stringify(await adapter.auditorView(address), null, 2));
       break;
     }
+    case 'wallet':
+      await walletCommand(rest);
+      break;
     case 'policy': {
       const { pos } = positionals(rest, { usage: 'policy' });
       expectCount(pos, 0, 'policy');
@@ -340,7 +567,10 @@ async function main() {
         adapter: adapter.kind,
         mode: adapterName === 'zama' ? 'live-testnet' : 'local-simulation',
         ...(adapterName === 'zama'
-          ? { auditorAcl: 'NOT VERIFIED (grant/view on-chain pending)' }
+          ? {
+              auditorAcl: 'LIVE VERIFIED (Zama ACL delegation, evidence/auditor-acl.md)',
+              fheGuard: '0x5f354bf9200a386ee861dc344b0af52e101a5513 (euint64 cap, evidence/fhe-guard.md)',
+            }
           : { note: 'Local simulation: no chain, no real encryption, no tx hashes.' }),
         privacy: 'RPC provider sees IP + addresses. Amounts encrypted under Zama FHE; addresses/timing public.',
       }, null, 2));

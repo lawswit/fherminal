@@ -57,9 +57,10 @@ hashes in [`evidence/proof-loop.md`](evidence/proof-loop.md).
 The policy contract is deployed and exercised on BSC testnet:
 [`FHErminalPolicy` at `0x5f22476882b038e434a43fe44c7a75366ca3a863`](https://testnet.bscscan.com/address/0x5f22476882b038e434a43fe44c7a75366ca3a863)
 — see [`evidence/contract-deploy.md`](evidence/contract-deploy.md). It is a
-plaintext mirror of the client policy core today; comparing caps on FHE
-ciphertext (`euint`) is roadmap, and mirroring auditor grants into the Zama
-ACL is **NOT VERIFIED** yet.
+plaintext mirror of the client policy core; the encrypted-cap comparison
+lives in the separate FHE guard contract, and auditor grants are mirrored
+into the Zama ACL (grant, decrypt, cannot spend, revoke — all exercised live
+on BSC testnet).
 
 ## Privacy boundary (honest)
 
@@ -161,20 +162,50 @@ adapter.
 
 ## Roadmap
 
-- FHE `euint` cap comparison in the policy contract (ciphertext vs cap).
-- Auditor grants mirrored into the Zama ACL for real user-decrypt rights.
-- Web demo wired to the live adapter with an injected wallet.
-- Confidential swap/DeFi routes when a confidential DEX exists on BSC.
-- Mainnet readiness review: key handling, relayer trust, RPC privacy.
+### Done
+
+- [x] Terminal UI vault with encrypted keystore (scrypt + AES-256-GCM)
+- [x] Dual public / confidential balances side by side
+- [x] Zama FHE shield, confidential send, and unshield live on BSC testnet
+- [x] Policy guard: per-transaction cap, daily cap, audit threshold
+- [x] Metadata leak-check before broadcasting a confidential send
+- [x] Auditor ACL on-chain: grant, auditor decrypt, cannot spend, revoke
+- [x] FHE guard contract with encrypted `euint64` cap comparison
+- [x] Web demo with labeled simulation and live testnet wallet mode
+- [x] Documentation site with step-by-step screenshots
+- [x] Windows `.exe` and lightweight script release downloads
+- [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
+- [x] Contracts verified on Sourcify (exact match)
+- [x] CLI wallet parity with the TUI (create, restore, forgot, export)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,083,776 bytes
+  UPX-packed, alongside the standard 103,621,120-byte build in v0.2.0)
+- [x] Torrent download with magnet link and webseed (v0.2.0)
+
+### In progress
+
+- [ ] Windows runtime retest of the packaged build
+
+### Planned
+
+- [ ] macOS binary
+- [ ] Mainnet readiness review: key handling, relayer trust, RPC privacy
+- [ ] Daily cap compared on FHE ciphertext
+- [ ] Recipient allowlist enforcement
+- [ ] Hardware wallet support
+- [ ] Mobile companion
+- [ ] Demo video and public submission thread
 
 ## Known limits
 
-- Auditor ACL on-chain: NOT VERIFIED (grant registry is deployed; ACL
-  mirroring is not proven).
-- Policy contract cap comparison is plaintext, not FHE ciphertext yet.
-- Web demo is simulation, not wired to the live adapter.
-- Windows runtime of the packaged launchers is not verified by the authors;
-  the script distribution needs Node >= 22 on every platform.
+- The FHE guard verdict is advisory to the client; it does not gate the
+  ERC-7984 transfer on-chain yet. Daily cap and allowlist remain a plaintext
+  mirror in the policy contract.
+- Auditor ACL delegation covers balance decryption; history disclosure stays
+  client-side.
+- The web live-wallet path is implemented but not yet verified end-to-end in a
+  real browser wallet; the simulation mode is fully tested.
+- Windows runtime of the packaged build is being retested; the script
+  distribution needs Node >= 22 on every platform.
 
 ## License
 
