@@ -204,6 +204,39 @@ footer .row{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 .rv.in{opacity:1;transform:none}
 body.tab-hidden .marquee .track,body.tab-hidden .ascii,body.tab-hidden .floaty{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.vrow .chk{opacity:1;transform:none}.scanlines{display:none}}
+
+/* floating popup terminal windows (how / demo / download) */
+header{z-index:80}
+body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45);backdrop-filter:blur(2px);z-index:65;pointer-events:none;animation:fadein .25s ease both}
+#wm{position:fixed;inset:0;z-index:70;pointer-events:none}
+.pop{position:fixed;display:flex;flex-direction:column;width:min(980px,calc(100vw - 32px));max-height:calc(100dvh - 118px);pointer-events:auto}
+.pop[hidden]{display:none}
+.pop.opening{animation:popin .32s cubic-bezier(.2,1.2,.3,1) both}
+.pop.closing{animation:popout .2s ease both}
+.pop.minimizing{animation:popmin .28s ease both}
+.pop.maxed{width:calc(100vw - 24px);max-height:calc(100dvh - 104px)}
+.pop .win-bar{cursor:grab;touch-action:none;flex:none}
+.pop .win-bar:active{cursor:grabbing}
+.pop-body{overflow-y:auto;overflow-x:hidden;padding:26px 28px 30px;min-height:0}
+.pop-body .grid{margin-top:26px}
+.pop-body h2{margin-bottom:10px}
+#pop-demo{width:min(920px,calc(100vw - 32px))}
+#pop-demo .demo-grid{overflow-y:auto;min-height:0}
+#dock{position:fixed;left:14px;bottom:46px;z-index:75;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100vw - 28px)}
+#dock:empty{display:none}
+.dock-chip{font-family:var(--mono);font-size:12.5px;padding:8px 14px;border:1px solid var(--amber);border-radius:99px;background:rgba(13,18,13,.95);color:var(--amber);cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.55);animation:toastin .3s cubic-bezier(.2,1.3,.3,1) both;transition:transform .2s ease,background .2s ease,color .2s ease}
+.dock-chip::before{content:"▸ ";color:var(--green)}
+.dock-chip:hover{background:var(--amber);color:#171200;transform:translateY(-2px)}
+@keyframes popin{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes popout{to{opacity:0;transform:translateY(16px) scale(.97)}}
+@keyframes popmin{to{opacity:0;transform:translateY(46vh) scale(.55)}}
+@keyframes toastin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@media(max-width:700px){
+  .pop,#pop-demo{left:8px!important;right:8px;width:auto;top:64px!important;max-height:calc(100dvh - 150px)}
+  .pop .win-bar{cursor:default;touch-action:auto}
+  .pop-body{padding:20px 16px 24px}
+}
 </style>
 </head>
 <body>
@@ -214,10 +247,11 @@ body.tab-hidden .marquee .track,body.tab-hidden .ascii,body.tab-hidden .floaty{a
   <div class="wrap nav">
     <a class="logo" href="./"><b>FHE</b>rminal <span class="path">~/vault</span></a>
     <nav>
-      <a href="#how">how</a>
-      <a href="#demo">demo</a>
+      <a href="#how" data-open="how">how</a>
+      <a href="#demo" data-open="demo">demo</a>
       <a href="#evidence">evidence</a>
-      <a href="#download">download</a>
+      <a href="#download" data-open="download">download</a>
+      <a href="#faq">faq</a>
       <a href="docs/">docs</a>
     </nav>
   </div>
@@ -243,8 +277,8 @@ body.tab-hidden .marquee .track,body.tab-hidden .ascii,body.tab-hidden .floaty{a
 ╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝</pre>
         <p class="tagline">amounts encrypted · <b>addresses honest</b></p>
         <div class="cta">
-          <a class="btn primary" href="#download">download</a>
-          <a class="btn" href="#demo">run demo</a>
+          <a class="btn primary" href="#download" data-open="download">download</a>
+          <a class="btn" href="#demo" data-open="demo">run demo</a>
           <a class="btn amber" href="docs/">man fherminal</a>
         </div>
       </div>
@@ -267,96 +301,6 @@ body.tab-hidden .marquee .track,body.tab-hidden .ascii,body.tab-hidden .floaty{a
     </div>
   </div>
   <div class="marquee" aria-hidden="true"><span class="track" id="mq"></span></div>
-</section>
-
-<section id="how">
-  <div class="wrap">
-    <p class="eyebrow">fherminal how <span class="arg">--steps 4</span></p>
-    <h2>Four steps, one vault</h2>
-    <p class="sub">One public address, two balances. Encryption covers amounts and
-    balances; addresses and timing stay public — and FHErminal says so out loud.</p>
-    <div class="grid steps">
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>vault.new</span><span class="no">STEP 01</span></div>
-        <div class="card-in"><h3>Create your vault</h3>
-        <p>Forge a vault in the TUI. The seed lives only in an encrypted keystore (scrypt + AES-256-GCM), never plaintext.</p>
-        <div class="snippet">$ fherminal<br><span class="ok">vault forged · sealed</span></div></div></div>
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>seal.wrap</span><span class="no">STEP 02</span></div>
-        <div class="card-in"><h3>Wrap to shield</h3>
-        <p>Move public funds into the confidential balance. The wrap event is public; the amount inside is not.</p>
-        <div class="snippet">$ wrap 1000<br><span class="ok">shielded · amount hidden</span></div></div></div>
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>guard.send</span><span class="no">STEP 03</span></div>
-        <div class="card-in"><h3>Send behind a guard</h3>
-        <p>Every confidential send passes the policy guard and a metadata leak-check before anything is broadcast.</p>
-        <div class="snippet">$ send 900<br><span class="bad">REJECTED</span> per-tx cap 250<br>leak-check <span class="warn">HIGH 85/100</span></div></div></div>
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>audit.view</span><span class="no">STEP 04</span></div>
-        <div class="card-in"><h3>Read the ledger</h3>
-        <p>A granted auditor views balances and history — and can never spend. Everyone else sees handles, not amounts.</p>
-        <div class="snippet">$ audit view<br><span class="ok">auditor: full view</span><br>stranger: <span class="warn">handles only</span></div></div></div>
-    </div>
-    <div class="grid features">
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>policy.guard</span></div>
-        <div class="card-in"><h3>Policy guard</h3>
-        <p>Per-transaction cap, daily cap, recipient allowlist, audit threshold. Built for agent wallets: encryption alone does not bound what an agent can spend.</p>
-        <div class="snippet"><span class="dim">cap/tx</span> 250 · <span class="dim">daily</span> 1000<br><span class="dim">audit above</span> 100</div></div></div>
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>leak.check</span></div>
-        <div class="card-in"><h3>Leak-check</h3>
-        <p>FHE hides amounts, not metadata. Scores wrap-amount correlation, timing, recipient reuse, round amounts, public-RPC exposure — then warns.</p>
-        <div class="snippet">$ leak-check 1000<br><span class="warn">HIGH 85/100</span> <span class="dim">vary amount, wait</span></div></div></div>
-      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>audit.grant</span></div>
-        <div class="card-in"><h3>Auditor selective disclosure</h3>
-        <p>Grant view-only access to a named auditor. Explicit, scoped, and never includes the right to move funds.</p>
-        <div class="snippet">$ audit grant &lt;addr&gt;<br><span class="ok">view-only · cannot spend</span></div></div></div>
-    </div>
-    <figure class="shot">
-      <img src="docs/img/04-main.png" alt="FHErminal terminal UI: cipher deck with sealed and open balances, command deck hint, and ledger trail" loading="lazy" width="1264" height="602">
-      <figcaption><span style="color:var(--green)">$</span> the real TUI (local simulation): sealed and open balances side by side, guard armed, ledger trail right. Walkthrough in the <a href="docs/">documentation</a>.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section id="demo">
-  <div class="wrap">
-    <p class="eyebrow">fherminal demo <span class="arg">--interactive</span></p>
-    <h2>Run the guard yourself</h2>
-    <p class="sub">A labeled local simulation of the same policy and leak-check core
-    that ships in the CLI. The window is real: drag it, minimize it, close it.</p>
-    <div class="demo-stage" id="stage">
-      <div class="win" id="demo-win">
-        <div class="win-bar" id="demo-bar">
-          <span class="dots">
-            <button class="dot close" id="win-close" type="button" aria-label="Close demo window" title="Close"></button>
-            <button class="dot min" id="win-min" type="button" aria-label="Minimize demo window" title="Minimize"></button>
-            <button class="dot max" id="win-max" type="button" aria-label="Maximize demo window" title="Maximize"></button>
-          </span>
-          <span class="win-title"><b>fherminal</b> — demo · LOCAL SIMULATION</span>
-          <span>[GUARD ARMED]</span>
-        </div>
-        <div class="demo-grid win-body" style="padding:0">
-          <div class="demo-side">
-            <div class="balances">
-              <div class="bal"><div class="label">Public</div><div class="value" id="bal-public">5,000.00</div><div class="gauge"><i class="fill-pub" id="gauge-pub"></i></div></div>
-              <div class="bal conf"><div class="label">Confidential</div><div class="value" id="bal-conf">0.00</div><div class="gauge"><i class="fill-conf" id="gauge-conf"></i></div></div>
-            </div>
-            <div class="controls">
-              <button id="btn-wrap" type="button">wrap 1000</button>
-              <button id="btn-send-big" type="button">send 900</button>
-              <button id="btn-leak" type="button">leak-check 1000</button>
-              <button id="btn-send" type="button">send 137.5 --audit</button>
-              <button id="btn-audit" type="button">audit view</button>
-              <button id="btn-unwrap" type="button">unwrap 200</button>
-              <button id="btn-reset" type="button">reset</button>
-            </div>
-            <p class="note"><b>SIMULATION.</b> Receipts are simulated and labeled.
-            Policy: per-tx cap 250 · daily 1000 · audit above 100.</p>
-          </div>
-          <div class="term" id="term" aria-live="polite"></div>
-        </div>
-        <div class="demo-foot"><span class="g">● guard armed</span><span>chain 97 · BSC testnet model</span><span class="a">simulation — no chain writes</span></div>
-      </div>
-      <div style="text-align:center"><button class="btn" id="demo-reopen" type="button">fherminal demo</button></div>
-      <p class="stage-hint">drag the title bar · red closes · yellow minimizes · green maximizes</p>
-    </div>
-  </div>
 </section>
 
 <section id="evidence">
@@ -397,8 +341,139 @@ body.tab-hidden .marquee .track,body.tab-hidden .ascii,body.tab-hidden .floaty{a
   </div>
 </section>
 
-<section id="download">
+<section id="faq">
   <div class="wrap">
+    <p class="eyebrow">man fherminal <span class="arg">--faq</span></p>
+    <h2>Short answers</h2>
+    <details><summary>what-is-encrypted</summary>
+      <p>Balances and transfer amounts, via Zama FHE on BSC testnet (ERC-7984
+      confidential token). Addresses, timing, and wrap/unshield events remain
+      public. FHErminal never claims sender or recipient hiding.</p></details>
+    <details><summary>is-the-demo-real</summary>
+      <p>The interactive demo is a labeled local simulation of the same tested
+      policy and leak-check core. The chain proof is separate and real — see
+      the verify log above with live transaction links.</p></details>
+    <details><summary>can-an-auditor-spend</summary>
+      <p>No. Auditor access is view-only selective disclosure: balances and
+      history, never spending. Mirroring grants into the on-chain Zama ACL is
+      still NOT VERIFIED and labeled as such.</p></details>
+    <details><summary>requirements</summary>
+      <p>Node.js ≥ 22 and the ~276 KiB script release, or the standalone
+      Windows binary. Live mode additionally needs one npm install and a
+      testnet-only key in .env.local.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="giant" aria-hidden="true">FHErminal</div>
+    <div class="row">
+      <div><span style="color:var(--green)">$</span> amounts encrypted · addresses honest</div>
+      <div><a href="docs/">docs</a> · <a href="#download" data-open="download">download</a> · <a href="#evidence">evidence</a> · MIT license</div>
+    </div>
+  </div>
+</footer>
+
+
+<div id="wm" aria-live="off">
+  <div class="win pop" id="pop-how" role="dialog" aria-label="How FHErminal works" hidden>
+    <div class="win-bar">
+      <span class="dots">
+        <button class="dot close" data-act="close" type="button" aria-label="Close how window" title="Close"></button>
+        <button class="dot min" data-act="min" type="button" aria-label="Minimize how window" title="Minimize"></button>
+        <button class="dot max" data-act="max" type="button" aria-label="Maximize how window" title="Maximize"></button>
+      </span>
+      <span class="win-title"><b>fherminal how</b> — four steps, one vault</span>
+      <span>[ESC]</span>
+    </div>
+    <div class="pop-body">
+
+    <p class="eyebrow">fherminal how <span class="arg">--steps 4</span></p>
+    <h2>Four steps, one vault</h2>
+    <p class="sub">One public address, two balances. Encryption covers amounts and
+    balances; addresses and timing stay public — and FHErminal says so out loud.</p>
+    <div class="grid steps">
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>vault.new</span><span class="no">STEP 01</span></div>
+        <div class="card-in"><h3>Create your vault</h3>
+        <p>Forge a vault in the TUI. The seed lives only in an encrypted keystore (scrypt + AES-256-GCM), never plaintext.</p>
+        <div class="snippet">$ fherminal<br><span class="ok">vault forged · sealed</span></div></div></div>
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>seal.wrap</span><span class="no">STEP 02</span></div>
+        <div class="card-in"><h3>Wrap to shield</h3>
+        <p>Move public funds into the confidential balance. The wrap event is public; the amount inside is not.</p>
+        <div class="snippet">$ wrap 1000<br><span class="ok">shielded · amount hidden</span></div></div></div>
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>guard.send</span><span class="no">STEP 03</span></div>
+        <div class="card-in"><h3>Send behind a guard</h3>
+        <p>Every confidential send passes the policy guard and a metadata leak-check before anything is broadcast.</p>
+        <div class="snippet">$ send 900<br><span class="bad">REJECTED</span> per-tx cap 250<br>leak-check <span class="warn">HIGH 85/100</span></div></div></div>
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>audit.view</span><span class="no">STEP 04</span></div>
+        <div class="card-in"><h3>Read the ledger</h3>
+        <p>A granted auditor views balances and history — and can never spend. Everyone else sees handles, not amounts.</p>
+        <div class="snippet">$ audit view<br><span class="ok">auditor: full view</span><br>stranger: <span class="warn">handles only</span></div></div></div>
+    </div>
+    <div class="grid features">
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>policy.guard</span></div>
+        <div class="card-in"><h3>Policy guard</h3>
+        <p>Per-transaction cap, daily cap, recipient allowlist, audit threshold. Built for agent wallets: encryption alone does not bound what an agent can spend.</p>
+        <div class="snippet"><span class="dim">cap/tx</span> 250 · <span class="dim">daily</span> 1000<br><span class="dim">audit above</span> 100</div></div></div>
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>leak.check</span></div>
+        <div class="card-in"><h3>Leak-check</h3>
+        <p>FHE hides amounts, not metadata. Scores wrap-amount correlation, timing, recipient reuse, round amounts, public-RPC exposure — then warns.</p>
+        <div class="snippet">$ leak-check 1000<br><span class="warn">HIGH 85/100</span> <span class="dim">vary amount, wait</span></div></div></div>
+      <div class="card"><div class="card-bar"><i></i><i></i><i></i><span>audit.grant</span></div>
+        <div class="card-in"><h3>Auditor selective disclosure</h3>
+        <p>Grant view-only access to a named auditor. Explicit, scoped, and never includes the right to move funds.</p>
+        <div class="snippet">$ audit grant &lt;addr&gt;<br><span class="ok">view-only · cannot spend</span></div></div></div>
+    </div>
+    <figure class="shot">
+      <img src="docs/img/04-main.png" alt="FHErminal terminal UI: cipher deck with sealed and open balances, command deck hint, and ledger trail" loading="lazy" width="1264" height="602">
+      <figcaption><span style="color:var(--green)">$</span> the real TUI (local simulation): sealed and open balances side by side, guard armed, ledger trail right. Walkthrough in the <a href="docs/">documentation</a>.</figcaption>
+    </figure>
+    </div>
+  </div>
+  <div class="win pop" id="pop-demo" role="dialog" aria-label="FHErminal interactive demo" hidden>
+          <div class="win-bar" id="demo-bar">
+            <span class="dots">
+              <button class="dot close" data-act="close" type="button" aria-label="Close demo window" title="Close"></button>
+              <button class="dot min" data-act="min" type="button" aria-label="Minimize demo window" title="Minimize"></button>
+              <button class="dot max" data-act="max" type="button" aria-label="Maximize demo window" title="Maximize"></button>
+            </span>
+            <span class="win-title"><b>fherminal</b> — demo · LOCAL SIMULATION</span>
+            <span>[GUARD ARMED]</span>
+          </div>
+          <div class="demo-grid win-body" style="padding:0">
+            <div class="demo-side">
+              <div class="balances">
+                <div class="bal"><div class="label">Public</div><div class="value" id="bal-public">5,000.00</div><div class="gauge"><i class="fill-pub" id="gauge-pub"></i></div></div>
+                <div class="bal conf"><div class="label">Confidential</div><div class="value" id="bal-conf">0.00</div><div class="gauge"><i class="fill-conf" id="gauge-conf"></i></div></div>
+              </div>
+              <div class="controls">
+                <button id="btn-wrap" type="button">wrap 1000</button>
+                <button id="btn-send-big" type="button">send 900</button>
+                <button id="btn-leak" type="button">leak-check 1000</button>
+                <button id="btn-send" type="button">send 137.5 --audit</button>
+                <button id="btn-audit" type="button">audit view</button>
+                <button id="btn-unwrap" type="button">unwrap 200</button>
+                <button id="btn-reset" type="button">reset</button>
+              </div>
+              <p class="note"><b>SIMULATION.</b> Receipts are simulated and labeled.
+              Policy: per-tx cap 250 · daily 1000 · audit above 100.</p>
+            </div>
+            <div class="term" id="term" aria-live="polite"></div>
+          </div>
+          <div class="demo-foot"><span class="g">● guard armed</span><span>chain 97 · BSC testnet model</span><span class="a">simulation — no chain writes</span></div>
+        </div>
+  <div class="win pop" id="pop-download" role="dialog" aria-label="Download FHErminal" hidden>
+    <div class="win-bar">
+      <span class="dots">
+        <button class="dot close" data-act="close" type="button" aria-label="Close download window" title="Close"></button>
+        <button class="dot min" data-act="min" type="button" aria-label="Minimize download window" title="Minimize"></button>
+        <button class="dot max" data-act="max" type="button" aria-label="Maximize download window" title="Maximize"></button>
+      </span>
+      <span class="win-title"><b>fherminal get</b> — release v0.1.0</span>
+      <span>[ESC]</span>
+    </div>
+    <div class="pop-body">
+
     <p class="eyebrow">fherminal get <span class="arg">--release v0.1.0</span></p>
     <h2>Install from your terminal</h2>
     <p class="sub">Pick your platform. The script release is one bundled file, no
@@ -460,41 +535,10 @@ $ node fherminal.mjs demo</div>
     <p class="note">Testnet only for now. Never put a mainnet key in
     <span style="font-family:var(--mono)">.env.local</span>. Full install and CLI
     reference in the <a href="docs/">documentation</a>.</p>
-  </div>
-</section>
-
-<section id="faq">
-  <div class="wrap">
-    <p class="eyebrow">man fherminal <span class="arg">--faq</span></p>
-    <h2>Short answers</h2>
-    <details><summary>what-is-encrypted</summary>
-      <p>Balances and transfer amounts, via Zama FHE on BSC testnet (ERC-7984
-      confidential token). Addresses, timing, and wrap/unshield events remain
-      public. FHErminal never claims sender or recipient hiding.</p></details>
-    <details><summary>is-the-demo-real</summary>
-      <p>The interactive demo is a labeled local simulation of the same tested
-      policy and leak-check core. The chain proof is separate and real — see
-      the verify log above with live transaction links.</p></details>
-    <details><summary>can-an-auditor-spend</summary>
-      <p>No. Auditor access is view-only selective disclosure: balances and
-      history, never spending. Mirroring grants into the on-chain Zama ACL is
-      still NOT VERIFIED and labeled as such.</p></details>
-    <details><summary>requirements</summary>
-      <p>Node.js ≥ 22 and the ~276 KiB script release, or the standalone
-      Windows binary. Live mode additionally needs one npm install and a
-      testnet-only key in .env.local.</p></details>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <div class="giant" aria-hidden="true">FHErminal</div>
-    <div class="row">
-      <div><span style="color:var(--green)">$</span> amounts encrypted · addresses honest</div>
-      <div><a href="docs/">docs</a> · <a href="#download">download</a> · <a href="#evidence">evidence</a> · MIT license</div>
     </div>
   </div>
-</footer>
+</div>
+<div id="dock" aria-label="Minimized windows"></div>
 
 <div class="statusbar" aria-hidden="true">
   <span class="sess">[fherminal]</span>
@@ -579,7 +623,7 @@ $ node fherminal.mjs demo</div>
   var seg=' <b>$ wrap</b> shielded · amount hidden <span class="am">◆</span> <b>$ send</b> guard armed <span class="am">◆</span> leak-check <span class="am">HIGH 85/100</span> warned first <span class="am">◆</span> auditor view-only <span class="am">◆</span> chain 97 · Zama FHE <span class="am">◆</span> amounts encrypted · addresses honest <span class="am">◆</span>';
   mq.innerHTML=seg+seg;
   /* reveal + verify checkmarks */
-  var targets=document.querySelectorAll(".card,details,.eyebrow,h2,.sub,.demo-stage,.verify,figure.shot,.tabs,.dl-panel");
+  var targets=document.querySelectorAll(".card,details,.eyebrow,h2,.sub,.verify,figure.shot,.tabs,.dl-panel");
   if(reduced||!("IntersectionObserver" in window)){
     targets.forEach(function(el){el.classList.add("in");});
     document.getElementById("verify").classList.add("in");
@@ -648,34 +692,99 @@ $ node fherminal.mjs demo</div>
   tabBtns.forEach(function(b){b.addEventListener("click",function(){
     tabBtns.forEach(function(x){x.setAttribute("aria-selected",x===b?"true":"false");
       document.getElementById("panel-"+x.getAttribute("data-tab")).hidden=x!==b;});});});
-  /* floating demo window: drag / close / minimize / maximize */
-  var win=document.getElementById("demo-win"),bar=document.getElementById("demo-bar"),
-      stage=document.getElementById("stage"),reopen=document.getElementById("demo-reopen");
-  var dx=0,dy=0;
-  document.getElementById("win-close").addEventListener("click",function(e){
-    e.stopPropagation();win.style.display="none";reopen.classList.add("show");});
-  reopen.addEventListener("click",function(){
-    win.style.display="";reopen.classList.remove("show");});
-  document.getElementById("win-min").addEventListener("click",function(e){
-    e.stopPropagation();win.classList.toggle("minimized");});
-  document.getElementById("win-max").addEventListener("click",function(e){
-    e.stopPropagation();win.classList.toggle("maxed");clamp();});
-  function clamp(){
-    var sw=stage.clientWidth,ww=win.offsetWidth;
-    var maxX=Math.max(0,(sw-ww)/2+40),maxY=420;
-    dx=Math.max(-maxX,Math.min(maxX,dx));dy=Math.max(-10,Math.min(maxY,dy));
-    win.style.transform="translate("+dx+"px,"+dy+"px)";
+  /* floating popup terminal windows: how / demo / download */
+  var wm=document.getElementById("wm"),dock=document.getElementById("dock"),zTop=70;
+  var wins={};
+  ["how","demo","download"].forEach(function(name,idx){
+    var el=document.getElementById("pop-"+name);
+    wins[name]={el:el,name:name,placed:false,chip:null,slot:idx};
+    el.addEventListener("pointerdown",function(){focusWin(name);});
+    el.querySelectorAll("[data-act]").forEach(function(b){
+      b.addEventListener("click",function(e){e.stopPropagation();
+        var act=b.getAttribute("data-act");
+        if(act==="close")closeWin(name);
+        else if(act==="min")minWin(name);
+        else if(act==="max"){el.classList.toggle("maxed");place(name,true);}
+      });});
+    dragify(name);
+  });
+  function anyOpen(){return Object.keys(wins).some(function(k){
+    return !wins[k].el.hidden;});}
+  function syncBackdrop(){document.body.classList.toggle("wm-open",anyOpen());}
+  function focusWin(name){wins[name].el.style.zIndex=++zTop;}
+  function place(name,keep){
+    var w=wins[name],el=w.el;
+    if(window.innerWidth<=700)return; /* CSS sheet layout */
+    var vw=window.innerWidth,vh=window.innerHeight;
+    var x=keep&&el.style.left?parseFloat(el.style.left):Math.max(12,(vw-el.offsetWidth)/2+w.slot*36-36);
+    var y=keep&&el.style.top?parseFloat(el.style.top):Math.max(66,Math.min(110,(vh-el.offsetHeight)/2)+w.slot*28-28);
+    x=Math.max(8,Math.min(vw-el.offsetWidth-8,x));
+    y=Math.max(62,Math.min(vh-90,y));
+    el.style.left=x+"px";el.style.top=y+"px";w.placed=true;
   }
-  var dragging=false,sx=0,sy=0,ox=0,oy=0;
-  bar.addEventListener("pointerdown",function(e){
-    if(e.target.closest(".dot"))return;
-    if(window.innerWidth<700)return; /* keep mobile scroll natural */
-    dragging=true;sx=e.clientX;sy=e.clientY;ox=dx;oy=dy;
-    win.classList.add("dragging");bar.setPointerCapture(e.pointerId);});
-  bar.addEventListener("pointermove",function(e){
-    if(!dragging)return;dx=ox+(e.clientX-sx);dy=oy+(e.clientY-sy);clamp();});
-  ["pointerup","pointercancel"].forEach(function(ev){
-    bar.addEventListener(ev,function(){dragging=false;win.classList.remove("dragging");});});
+  function openWin(name){
+    var w=wins[name],el=w.el;
+    if(w.chip){w.chip.remove();w.chip=null;}
+    el.hidden=false;el.classList.remove("minimizing","closing");
+    if(!w.placed)place(name,false);else place(name,true);
+    focusWin(name);syncBackdrop();
+    if(!reduced){el.classList.remove("opening");void el.offsetWidth;el.classList.add("opening");}
+    el.querySelectorAll(".rv").forEach(function(c){c.classList.add("in");});
+  }
+  function closeWin(name){
+    var el=wins[name].el;
+    function done(){el.hidden=true;el.classList.remove("closing");syncBackdrop();}
+    if(reduced){done();return;}
+    el.classList.add("closing");setTimeout(done,190);
+  }
+  function minWin(name){
+    var w=wins[name],el=w.el;
+    function done(){
+      el.hidden=true;el.classList.remove("minimizing");syncBackdrop();
+      if(!w.chip){
+        var chip=document.createElement("button");
+        chip.type="button";chip.className="dock-chip";
+        chip.textContent="fherminal "+name;
+        chip.setAttribute("aria-label","Reopen "+name+" window");
+        chip.addEventListener("click",function(){openWin(name);});
+        dock.appendChild(chip);w.chip=chip;
+      }
+    }
+    if(reduced){done();return;}
+    el.classList.add("minimizing");setTimeout(done,270);
+  }
+  function dragify(name){
+    var el=wins[name].el,bar=el.querySelector(".win-bar");
+    var dragging=false,sx=0,sy=0,ox=0,oy=0;
+    bar.addEventListener("pointerdown",function(e){
+      if(e.target.closest(".dot"))return;
+      if(window.innerWidth<=700)return; /* keep mobile scroll natural */
+      dragging=true;sx=e.clientX;sy=e.clientY;
+      ox=parseFloat(el.style.left)||0;oy=parseFloat(el.style.top)||0;
+      el.classList.add("dragging");focusWin(name);
+      bar.setPointerCapture(e.pointerId);});
+    bar.addEventListener("pointermove",function(e){
+      if(!dragging)return;
+      var x=ox+(e.clientX-sx),y=oy+(e.clientY-sy);
+      x=Math.max(8-el.offsetWidth+140,Math.min(window.innerWidth-140,x));
+      y=Math.max(58,Math.min(window.innerHeight-80,y));
+      el.style.left=x+"px";el.style.top=y+"px";});
+    ["pointerup","pointercancel"].forEach(function(ev){
+      bar.addEventListener(ev,function(){dragging=false;el.classList.remove("dragging");});});
+  }
+  document.querySelectorAll("[data-open]").forEach(function(a){
+    a.addEventListener("click",function(e){
+      e.preventDefault();openWin(a.getAttribute("data-open"));});});
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape")return;
+    var top=null,topZ=-1;
+    Object.keys(wins).forEach(function(k){var el=wins[k].el;
+      if(!el.hidden&&(parseInt(el.style.zIndex)||0)>topZ){topZ=parseInt(el.style.zIndex)||0;top=k;}});
+    if(top)closeWin(top);});
+  addEventListener("resize",function(){
+    Object.keys(wins).forEach(function(k){if(!wins[k].el.hidden)place(k,true);});});
+  var h=(location.hash||"").slice(1);
+  if(wins[h])openWin(h);
   /* status bar: clock + live block */
   var clock=document.getElementById("sb-clock");
   setInterval(function(){var d=new Date();
