@@ -310,10 +310,23 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
 .live-bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
 
   /* agents.md prompt */
-  .agents{margin-top:18px;border:1px dashed var(--border,#2a3);padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:1.7}
-  .agents .who{color:var(--muted,#8a9)}
-  .agents .prompt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
-  .agents code{color:var(--green,#3f6);word-break:break-all}
+  .agents{position:relative;margin-top:22px;border:1px solid rgba(87,227,137,.6);border-radius:10px;padding:16px 18px 18px;font-family:var(--mono);background:linear-gradient(180deg,rgba(87,227,137,.1),rgba(87,227,137,.035));box-shadow:0 0 0 1px rgba(87,227,137,.08),0 14px 38px rgba(0,0,0,.45),0 0 34px rgba(87,227,137,.14)}
+  .agents-label{color:var(--amber);font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-bottom:11px}
+  .agents-label::after{content:" \258b";color:var(--green);animation:agents-blink 1.15s steps(1) infinite}
+  @keyframes agents-blink{50%{opacity:0}}
+  .agents .who{display:flex;flex-wrap:wrap;gap:7px;line-height:1.4}
+  .agents .who span{border:1px solid rgba(87,227,137,.42);border-radius:99px;padding:4px 10px;color:#dff5df;background:rgba(4,20,10,.55);font-size:12.5px;font-weight:600;white-space:nowrap}
+  .agents .who span:last-child{border-color:rgba(240,185,11,.65);color:var(--amber)}
+  .agents .prompt{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;margin-top:13px;background:#04140a;border:1px solid rgba(87,227,137,.38);border-radius:8px;padding:10px}
+  .agents code{flex:1 1 205px;min-width:min(190px,100%);align-self:center;color:#d8ffe2;font-family:var(--mono);font-size:14.5px;font-weight:650;line-height:1.55;overflow-wrap:anywhere}
+  .agents .copy{flex:none;border:0;border-radius:6px;background:var(--amber);color:#171200;font-family:var(--mono);font-size:14px;font-weight:800;padding:11px 20px;cursor:pointer;box-shadow:0 0 20px rgba(240,185,11,.22);transition:transform .18s ease,filter .18s ease}
+  .agents .copy:hover{filter:brightness(1.1);transform:translateY(-1px)}
+  .agents .copy:active{transform:scale(.97)}
+  .agents .prompt a{flex:none;display:inline-flex;align-items:center;border:1px solid var(--green);border-radius:6px;padding:10px 14px;color:var(--green);font-size:13.5px;font-weight:700;background:rgba(87,227,137,.07)}
+  .agents .prompt a:hover{background:var(--green);color:#04140a;text-decoration:none}
+  .agents .copy:focus-visible,.agents .prompt a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  @media(max-width:560px){.agents{padding:14px}.agents .prompt{flex-direction:column}.agents code{flex:none;min-width:0;font-size:13.5px}.agents .copy,.agents .prompt a{width:100%;justify-content:center;text-align:center}}
+  @media(prefers-reduced-motion:reduce){.agents-label::after{animation:none}.agents .copy{transition:none}}
 </style>
 </head>
 <body>
@@ -358,10 +371,11 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
           <a class="btn amber" href="docs/">man fherminal</a>
         </div>
     <div class="agents">
-      <div class="who">Claude Code · Codex · Gemini CLI · OpenCode · Cursor · Pi · &lt;your agent&gt;</div>
-      <div class="prompt"><code>Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project</code>
-      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy</button>
-      <a href="agents.md" target="_blank" rel="noopener noreferrer">agents.md</a></div>
+      <div class="agents-label">$ for AI agents</div>
+      <div class="who"><span>Claude Code</span><span>Codex</span><span>Gemini CLI</span><span>OpenCode</span><span>Cursor</span><span>Pi</span><span>&lt;your agent&gt;</span></div>
+      <div class="prompt"><code>Read lawswit.github.io/fherminal/<wbr>agents.md and set up FHErminal in this project</code>
+      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy prompt</button>
+      <a href="agents.md" target="_blank" rel="noopener noreferrer">open agents.md ↗</a></div>
     </div>
 
       </div>
@@ -691,10 +705,11 @@ fherminal-script.tar.gz      287,396</div>
       </div>
     </div>
         <div class="agents">
-      <div class="who">Claude Code · Codex · Gemini CLI · OpenCode · Cursor · Pi · &lt;your agent&gt;</div>
-      <div class="prompt"><code>Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project</code>
-      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy</button>
-      <a href="agents.md" target="_blank" rel="noopener noreferrer">agents.md</a></div>
+      <div class="agents-label">$ for AI agents</div>
+      <div class="who"><span>Claude Code</span><span>Codex</span><span>Gemini CLI</span><span>OpenCode</span><span>Cursor</span><span>Pi</span><span>&lt;your agent&gt;</span></div>
+      <div class="prompt"><code>Read lawswit.github.io/fherminal/<wbr>agents.md and set up FHErminal in this project</code>
+      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy prompt</button>
+      <a href="agents.md" target="_blank" rel="noopener noreferrer">open agents.md ↗</a></div>
     </div>
 <p class="note">Testnet only for now. Never put a mainnet key in
     <span style="font-family:var(--mono)">.env.local</span>. All assets and
