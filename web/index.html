@@ -308,6 +308,12 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
 #live-log .g{color:var(--green)}#live-log .a{color:var(--amber)}#live-log .r{color:#ff6b5e}
 #live-log a{color:var(--green)}
 .live-bal{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+
+  /* agents.md prompt */
+  .agents{margin-top:18px;border:1px dashed var(--border,#2a3);padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:1.7}
+  .agents .who{color:var(--muted,#8a9)}
+  .agents .prompt{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+  .agents code{color:var(--green,#3f6);word-break:break-all}
 </style>
 </head>
 <body>
@@ -351,6 +357,13 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
           <a class="btn" href="#demo" data-open="demo">run demo</a>
           <a class="btn amber" href="docs/">man fherminal</a>
         </div>
+    <div class="agents">
+      <div class="who">Claude Code · Codex · Gemini CLI · OpenCode · Cursor · Pi · &lt;your agent&gt;</div>
+      <div class="prompt"><code>Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project</code>
+      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy</button>
+      <a href="../agents.md" target="_blank" rel="noopener noreferrer">agents.md</a></div>
+    </div>
+
       </div>
       <div class="win floaty" id="hero-win" aria-label="FHErminal terminal preview">
         <div class="win-bar"><span class="dots"><button class="dot close" data-static="hero-win" data-sact="close" type="button" aria-label="Close terminal preview" title="Close"></button><button class="dot min" data-static="hero-win" data-sact="min" type="button" aria-label="Minimize terminal preview" title="Minimize"></button><button class="dot max" data-static="hero-win" data-sact="max" type="button" aria-label="Zoom terminal preview" title="Zoom"></button></span>
@@ -677,7 +690,13 @@ fherminal-script.zip         288,790
 fherminal-script.tar.gz      287,396</div>
       </div>
     </div>
-    <p class="note">Testnet only for now. Never put a mainnet key in
+        <div class="agents">
+      <div class="who">Claude Code · Codex · Gemini CLI · OpenCode · Cursor · Pi · &lt;your agent&gt;</div>
+      <div class="prompt"><code>Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project</code>
+      <button class="copy" type="button" data-copy="Read lawswit.github.io/fherminal/agents.md and set up FHErminal in this project">copy</button>
+      <a href="../agents.md" target="_blank" rel="noopener noreferrer">agents.md</a></div>
+    </div>
+<p class="note">Testnet only for now. Never put a mainnet key in
     <span style="font-family:var(--mono)">.env.local</span>. All assets and
     checksums on the <a href="https://github.com/lawswit/fherminal/releases/tag/v0.2.0" target="_blank" rel="noopener noreferrer">v0.2.0 release page</a>;
     full install and CLI reference in the <a href="docs/">documentation</a>.</p>
