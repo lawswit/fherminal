@@ -183,7 +183,7 @@ adapter.
 
 ### In progress
 
-- [ ] Windows runtime retest of the packaged build
+- [x] Windows runtime retest (v0.2.0 PASS) of the packaged build
 
 ### Planned
 
@@ -204,7 +204,8 @@ adapter.
   client-side.
 - The web live-wallet path is implemented but not yet verified end-to-end in a
   real browser wallet; the simulation mode is fully tested.
-- Windows runtime of the packaged build is being retested; the script
+- Windows runtime of the v0.2.0 packaged build passed manual retest
+  (mouse, arrows, forgot passphrase, copy seed, exit). The script
   distribution needs Node >= 22 on every platform.
 
 ## License
