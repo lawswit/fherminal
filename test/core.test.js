@@ -411,8 +411,25 @@ test('CLI audit revoke/status + help/settings ACL live verified', () => {
   assert.notEqual(cli('audit', 'status', ZERO).status, 0);
   const help = cli('--help').out;
   assert.match(help, /auditor ACL delegation LIVE VERIFIED/);
-  assert.match(help, /FHE guard cap comparison LIVE VERIFIED/);
+  assert.match(help, /FHE guard ENFORCED cap\+daily budget LIVE VERIFIED/);
+  assert.match(help, /guard spend <to> <amount>/);
   assert.match(help, /wallet forgot/);
   assert.doesNotMatch(help, /auditor ACL on-chain NOT VERIFIED/);
   assert.match(cli('settings', '--adapter', 'zama').out, /LIVE VERIFIED \(Zama ACL delegation/);
+});
+
+test('GuardV2 local simulation: cap+budget select-to-zero, decrement, exhausted', async () => {
+  const { LocalDemoAdapter } = await import('../src/adapters/local.js');
+  const a = new LocalDemoAdapter();
+  a.wrap(1000);
+  a.guardSetCap(250); a.guardSetDailyBudget(70); a.guardAuthorizeOperator();
+  const to = '0x2222222222222222222222222222222222222222';
+  assert.equal(a.guardSpend(to, 50).transferred, 50);
+  assert.equal(a.guardRemaining().remainingToday, 20);
+  assert.equal(a.guardSpend(to, 300).transferred, 0); // over cap
+  assert.equal(a.guardSpend(to, 30).transferred, 0); // over remaining
+  assert.equal(a.guardSpend(to, 20).transferred, 20);
+  assert.equal(a.guardRemaining().remainingToday, 0);
+  assert.equal(a.guardSpend(to, 1).transferred, 0); // budget exhausted
+  assert.equal(a.balances().confidential, 930);
 });

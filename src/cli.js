@@ -352,6 +352,13 @@ Commands:
   audit revoke <address>    Revoke auditor ACL delegation
   audit status <address>    Auditor ACL delegation status
   audit view <address>      Show what an authorized auditor can see
+  guard cap <amount>        Set ENCRYPTED per-tx cap (GuardV2, enforced)
+  guard budget <amount>     Set ENCRYPTED daily budget (decrements on-chain)
+  guard operator            Authorize GuardV2 as ERC-7984 operator (1 day)
+  guard agent <address>     Authorize agent spend path (still cap+budget bound)
+  guard spend <to> <amount> Guarded spend; over cap/budget transfers 0
+  guard remaining           Decrypt remaining daily budget
+  guard auditor <address>   Auditor view of cap/remaining/last transfer
   policy                    Show agent spend-guard policy
   leak-check <amount> [--wrap-amount <n>] [--minutes-since-wrap <n>]
              [--reused] [--fresh] [--private-rpc]
@@ -367,8 +374,9 @@ Notes:
   --adapter zama selects the Zama BSC-testnet adapter: live proof loop
   VERIFIED (evidence/proof-loop.md); auditor ACL delegation LIVE VERIFIED
   (evidence/auditor-acl.md: auditor decrypts, cannot spend, revoke works);
-  FHE guard cap comparison LIVE VERIFIED at
-  0x5f354bf9200a386ee861dc344b0af52e101a5513 (evidence/fhe-guard.md).
+  FHE guard ENFORCED cap+daily budget LIVE VERIFIED (GuardV2
+  0xabddf16203a39311ec209d54d23e1e2b2d856b5e, evidence/fhe-guard-v2.md):
+  overspend and exhausted budget transfer 0 on-chain, no revert.
   Wallet passphrase: FHERMINAL_PASSPHRASE env or hidden prompt; seed
   input: FHERMINAL_SEED env or hidden prompt; seed prints only with
   --show-seed or an explicit yes. Vaults live in ~/.fherminal/.
@@ -540,6 +548,31 @@ async function main() {
       } else console.log(JSON.stringify(await adapter.auditorView(address), null, 2));
       break;
     }
+    case 'guard': {
+      const [sub, ...subRest] = rest;
+      const subs = ['cap', 'budget', 'operator', 'agent', 'spend', 'remaining', 'auditor'];
+      if (!subs.includes(sub)) throw new UsageError(`usage: guard ${subs.join('|')} [args]`);
+      if (sub === 'cap' || sub === 'budget') {
+        const { pos } = positionals(subRest, { usage: `guard ${sub} <amount>` });
+        expectCount(pos, 1, `guard ${sub} <amount>`);
+        const amount = parseAmountArg(pos[0], `${sub} amount`);
+        printReceipt(await (sub === 'cap' ? adapter.guardSetCap(amount) : adapter.guardSetDailyBudget(amount)));
+      } else if (sub === 'operator') {
+        printReceipt(await adapter.guardAuthorizeOperator());
+      } else if (sub === 'agent' || sub === 'auditor') {
+        const { pos } = positionals(subRest, { usage: `guard ${sub} <address>` });
+        expectCount(pos, 1, `guard ${sub} <address>`);
+        const address = assertAddress(pos[0], `${sub} address`);
+        printReceipt(await (sub === 'agent' ? adapter.guardSetAgent(address) : adapter.guardGrantAuditorView(address)));
+      } else if (sub === 'spend') {
+        const { pos } = positionals(subRest, { usage: 'guard spend <to> <amount>' });
+        expectCount(pos, 2, 'guard spend <to> <amount>');
+        printReceipt(await adapter.guardSpend(assertAddress(pos[0], 'recipient address'), parseAmountArg(pos[1], 'send amount')));
+      } else {
+        console.log(JSON.stringify(await adapter.guardRemaining(), null, 2));
+      }
+      break;
+    }
     case 'wallet':
       await walletCommand(rest);
       break;
@@ -572,7 +605,7 @@ async function main() {
         ...(adapterName === 'zama'
           ? {
               auditorAcl: 'LIVE VERIFIED (Zama ACL delegation, evidence/auditor-acl.md)',
-              fheGuard: '0x5f354bf9200a386ee861dc344b0af52e101a5513 (euint64 cap, evidence/fhe-guard.md)',
+              fheGuardV2: '0xabddf16203a39311ec209d54d23e1e2b2d856b5e (ENFORCED encrypted cap+daily budget, overspend transfers 0, evidence/fhe-guard-v2.md)',
             }
           : { note: 'Local simulation: no chain, no real encryption, no tx hashes.' }),
         privacy: 'RPC provider sees IP + addresses. Amounts encrypted under Zama FHE; addresses/timing public.',

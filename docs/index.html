@@ -474,11 +474,37 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   <div class="callout">
     <p>FHErminal is testnet software under active development. Auditor ACL
     delegation is live-verified on BSC testnet (grant, auditor decrypt,
-    cannot spend, revoke), and the FHE guard compares an encrypted
-    <code>euint64</code> cap homomorphically. Honest limits remain: the guard
-    verdict is advisory to the client today, daily cap and allowlist are a
-    plaintext mirror, and mainnet readiness is roadmap — not a claim.</p>
+    cannot spend, revoke), and GuardV2 <strong>enforces</strong> an encrypted
+    cap plus encrypted daily budget on-chain: overspend or exhausted budget
+    transfers exactly 0 with no revert and no verdict leaked (cap 250,
+    budget 70, spend 50 ok, 300/30/1 blocked to 0, agent spend 20 ok —
+    evidence/fhe-guard-v2.md). Honest limits remain: enforcement covers
+    guard-routed spends (the owner can revoke the operator grant), allowlist
+    is a plaintext mirror, and mainnet readiness is a documented path —
+    not a mainnet claim.</p>
   </div>
+</section>
+
+<section id="judging">
+  <h2>Judging Map (Official Criteria)</h2>
+  <ul>
+    <li><strong>Use case:</strong> agent/operator spending from a confidential
+    wallet breaks if public — cap and remaining budget leak treasury policy.
+    FHErminal enforces both while they stay encrypted.</li>
+    <li><strong>Confidentiality design:</strong> balances, amounts, cap,
+    budget, remaining are ciphertext; owner/recipient/granted-auditor decrypt
+    scopes in the matrix below; overspend transfers 0 without revert, so no
+    verdict leaks.</li>
+    <li><strong>Functionality on BSC testnet:</strong> shield, confidential
+    transfer, unshield, auditor ACL, and GuardV2 enforced cap+budget all
+    live-verified with tx evidence in the repo.</li>
+    <li><strong>UX of encrypted state:</strong> dual balances, sealed/open
+    deck, plain-language guard and leak-check, agent commands, clickable tx
+    hashes, honest simulation labels.</li>
+    <li><strong>Mainnet readiness:</strong> adapter isolation, encrypted
+    keystore, deterministic tests, verified contracts, security policy, and
+    known limits stated openly.</li>
+  </ul>
 </section>
 
 <section id="decrypt-matrix">
@@ -493,8 +519,9 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     </tbody>
   </table></div>
   <p>Evidence: auditor ACL grant, decrypt of 54.5, failed spend attempt, and
-  revoke were all exercised live on BSC testnet; the encrypted-cap FHE guard
-  returned true at 50 and false at 300 against an encrypted cap of 250.</p>
+  revoke were all exercised live on BSC testnet; GuardV2 enforced cap 250 +
+  daily budget 70 live: recipient 0 -&gt; 50 -&gt; 70, blocked spends
+  transferred 0, auditor decrypted remaining 0.</p>
 </section>
 
 <section id="security-policy">

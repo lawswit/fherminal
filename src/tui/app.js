@@ -734,7 +734,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         `daily cap       ${policy.dailyCap}`, `audit above     ${policy.requireAuditAbove}`,
         `allowlist       ${policy.allowlist.length ? policy.allowlist.join(', ') : '(any recipient)'}`,
         '', 'Evaluated BEFORE any confidential transfer is constructed.',
-        `FHE guard ${addrLink('0x5f354bf9200a386ee861dc344b0af52e101a5513', '0x5f354b…a5513')} · policy ${addrLink('0x5f22476882b038e434a43fe44c7a75366ca3a863', '0x5f2247…a863')}`];
+        `GuardV2 enforced ${addrLink('0xabddf16203a39311ec209d54d23e1e2b2d856b5e', '0xabddf1…856b5e')} · policy ${addrLink('0x5f22476882b038e434a43fe44c7a75366ca3a863', '0x5f2247…a863')}`];
       s.deck = 'info';
     } else if (action === 'live') {
       return switchAdapter(currentAdapter === 'zama' ? 'local' : 'zama');

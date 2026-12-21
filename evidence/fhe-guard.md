@@ -38,6 +38,9 @@ from this VM (API key / 403 limits, same as contract-deploy.md).
 
 ## Honest limits
 
+> SUPERSEDED by GuardV2 (`evidence/fhe-guard-v2.md`): cap + daily budget
+> are now ENFORCED on-chain via the operator path; overspend transfers 0.
+
 - Guard verdict is advisory to the client (owner decrypts, then decides);
   it does not gate the ERC-7984 transfer itself on-chain.
 - Daily-cap accumulation and allowlist remain in the plaintext

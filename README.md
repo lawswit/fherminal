@@ -50,14 +50,13 @@ every day — and the layer where confidentiality actually breaks in practice:
 metadata correlation, an agent with valid keys spending without bounds, and
 compliance that demands visibility without handing over control.
 
-| Judging lens | What is live today | Evidence |
+| Official judging criterion | What is live today | Evidence |
 |---|---|---|
-| FHE correctness | ERC-7984 shield / confidential transfer / unshield on BSC testnet; recipient decrypts exactly 37.5; encrypted `euint64` cap comparison `FHE.le` verdict true at 50, false at 300 | [`evidence/proof-loop.md`](evidence/proof-loop.md), [`evidence/fhe-guard.md`](evidence/fhe-guard.md) |
-| No plaintext leakage | Amounts/balances are ciphertext handles on-chain; leak-check scores the metadata FHE cannot hide (timing, wrap correlation, recipient reuse, round amounts, RPC exposure) before broadcast | `src/core/leakcheck.js`, demo beat |
-| Selective disclosure | Auditor ACL grant -> auditor decrypts owner balance 54.5 -> auditor cannot spend (`isOperator=false`, transfer fails) -> revoke -> decrypt fails | [`evidence/auditor-acl.md`](evidence/auditor-acl.md) |
-| Product usefulness | Terminal-first wallet: dual balances, agent chat commands, address book, ledger search, QR export, auto-lock, RPC fallback, Windows exe live-verified | [`evidence/windows-live-v0.2.2.md`](evidence/windows-live-v0.2.2.md) |
-| UX of encrypted state | Sealed/open/system deck, guard rejection in plain language, clickable tx hashes, honest simulation labeling, 66 deterministic tests | `npm test` |
-| Mainnet readiness | Adapter isolation (chain config in one place), encrypted keystore, Sourcify exact-match contracts, security policy; remaining gaps listed under Known limits, not hidden | [`SECURITY.md`](SECURITY.md) |
+| **Use case** — breaks if public | Agent/operator spending from a confidential wallet: a public cap or budget leaks treasury policy and remaining runway; FHErminal keeps cap, daily budget, amounts and balances encrypted while still enforcing them | [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md) |
+| **Confidentiality design** — what stays encrypted, who decrypts | Balances, amounts, cap, daily budget, remaining: ciphertext only. Owner decrypts own; recipient own receipt; granted auditor cap/remaining/balance view-only, never spend; public sees handles, addresses, timing. Overspend transfers 0 with no revert, so no verdict leaks | decrypt matrix below, [`evidence/auditor-acl.md`](evidence/auditor-acl.md) |
+| **Functionality on BSC testnet** | Full loop live: mint/shield/confidential transfer (recipient decrypts exactly 37.5)/unshield; GuardV2 enforced cap 250 + daily budget 70: spend 50 ok, 300 over cap -> 0, 30 over remaining -> 0, agent spend 20 ok, budget exhausted spend 1 -> 0; auditor decrypts remaining | [`evidence/proof-loop.md`](evidence/proof-loop.md), [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md) |
+| **UX of encrypted state** | Terminal dual public/confidential balances, sealed/open deck, guard + leak-check in plain language before broadcast, agent chat commands, clickable tx hashes, honest simulation labeling, Windows exe live-verified | [`evidence/windows-live-v0.2.2.md`](evidence/windows-live-v0.2.2.md), docs screenshots |
+| **Mainnet readiness** | Clean tested documented production path: adapter isolation (chain/token/guard config in one place), scrypt+AES-256-GCM keystore, deterministic test suite, Sourcify exact-match policy/guard-v1 contracts, SECURITY.md; remaining gaps (allowlist, web wallet e2e, macOS binary) listed under Known limits, not hidden | [`SECURITY.md`](SECURITY.md), `npm test` |
 
 ### Who can decrypt what
 
@@ -102,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 66 tests, deterministic, no network
+npm test          # 67 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
@@ -178,7 +177,7 @@ src/config.js         Chain/token/relayer configuration
 contracts/            FHErminalPolicy.sol + deployed artifact (ABI/bytecode)
 evidence/             Proof-loop and contract-deploy evidence with tx hashes
 scripts/              Proof loop, contract deploy, packaging
-test/                 66 deterministic tests (core + TUI/keystore)
+test/                 67 deterministic tests (core + TUI/keystore)
 web/                  Single-file interactive web demo
 ```
 
@@ -197,6 +196,7 @@ adapter.
 - [x] Metadata leak-check before broadcasting a confidential send
 - [x] Auditor ACL on-chain: grant, auditor decrypt, cannot spend, revoke
 - [x] FHE guard contract with encrypted `euint64` cap comparison
+- [x] GuardV2 ENFORCED encrypted cap + daily budget decrement on-chain (operator path, overspend/budget-exhausted transfers 0, agent spend path, auditor view) — `evidence/fhe-guard-v2.md`
 - [x] Web demo with labeled simulation and live testnet wallet mode
 - [x] Documentation site with step-by-step screenshots
 - [x] Windows `.exe` and lightweight script release downloads
@@ -218,7 +218,6 @@ adapter.
 
 - [ ] macOS binary
 - [ ] Mainnet readiness review: key handling, relayer trust, RPC privacy
-- [ ] Daily cap compared on FHE ciphertext
 - [ ] Recipient allowlist enforcement
 - [ ] Hardware wallet support
 - [ ] Mobile companion
@@ -226,9 +225,11 @@ adapter.
 
 ## Known limits
 
-- The FHE guard verdict is advisory to the client; it does not gate the
-  ERC-7984 transfer on-chain yet. Daily cap and allowlist remain a plaintext
-  mirror in the policy contract.
+- GuardV2 enforces encrypted cap + daily budget for spends routed through
+  the guard (owner/agent). The owner can revoke the operator grant and spend
+  directly with their own keys — it constrains agents/operators, it is not
+  a timelock on the owner. Allowlist and audit-above threshold remain client
+  policy + plaintext policy-contract mirror.
 - Auditor ACL delegation covers balance decryption; history disclosure stays
   client-side.
 - The web live-wallet path is implemented but not yet verified end-to-end in a

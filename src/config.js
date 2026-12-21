@@ -27,6 +27,9 @@ export const ZAMA_BSC_TESTNET = Object.freeze({
   relayerUrl: 'https://relayer.testnet.zama.org', // shared relayer, no API key
   // Official mock contracts on BSC testnet (from Zama docs spike):
   cUSDCMock: '0xbD875FBC6048461f703691793049Da082CeF9e78',
+  // FHErminalGuardV2: enforced encrypted cap + daily budget (operator path,
+  // overspend transfers 0). Live proof: evidence/fhe-guard-v2.md.
+  guardV2: '0xabddf16203a39311ec209d54d23e1e2b2d856b5e',
   usdcMockUnderlying: '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC',
   wrappersRegistry: '0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43',
   // Verified on-chain read-only 2026-12-21 via data-seed-prebsc-1-s1 RPC:

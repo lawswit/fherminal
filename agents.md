@@ -76,6 +76,11 @@ node fherminal.mjs policy            # agent spend-guard policy
 # In the TUI agent chat (a): shield 100 · send 900 · ledger · ledger wrap (history/trail + optional search)
 node fherminal.mjs leak-check 10     # metadata leakage score before sending
 node fherminal.mjs audit grant <auditor-address>
+node fherminal.mjs guard cap 250        # encrypted per-tx cap (GuardV2 enforced)
+node fherminal.mjs guard budget 70      # encrypted daily budget, decrements on-chain
+node fherminal.mjs guard operator       # authorize GuardV2 as ERC-7984 operator
+node fherminal.mjs guard spend <to> 50  # over cap/budget transfers 0, no revert
+node fherminal.mjs guard remaining      # decrypt remaining daily budget
 node fherminal.mjs audit status <auditor-address>
 node fherminal.mjs audit revoke <auditor-address>
 ```

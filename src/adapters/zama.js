@@ -271,4 +271,63 @@ export class ZamaAdapter {
     }
     return view;
   }
+
+  // FHErminalGuardV2 — enforced encrypted cap + daily budget. The guard is
+  // ERC-7984 operator; overspend/budget-exhausted spends transfer exactly 0
+  // on-chain (FHE.select), never revert. Evidence: evidence/fhe-guard-v2.md.
+  #guardAbi() {
+    return [
+      { type: 'function', name: 'setCap', stateMutability: 'nonpayable', inputs: [{ type: 'bytes32' }, { type: 'bytes' }], outputs: [] },
+      { type: 'function', name: 'setDailyBudget', stateMutability: 'nonpayable', inputs: [{ type: 'bytes32' }, { type: 'bytes' }], outputs: [] },
+      { type: 'function', name: 'setAgent', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint64' }], outputs: [] },
+      { type: 'function', name: 'spend', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'bytes32' }, { type: 'bytes' }], outputs: [{ type: 'bytes32' }] },
+      { type: 'function', name: 'grantAuditorView', stateMutability: 'nonpayable', inputs: [{ type: 'address' }], outputs: [] },
+      { type: 'function', name: 'remainingOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'bytes32' }] },
+      { type: 'function', name: 'lastTransferredOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'bytes32' }] },
+    ];
+  }
+  async #guardWrite(fn, args, type, amount = 0, recipient = null) {
+    const c = await this.#ctx(); await this.#requireFunded(c);
+    const hash = await c.walletClient.writeContract({ address: this.config.guardV2, abi: this.#guardAbi(), functionName: fn, args });
+    const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
+    const entry = { id: hash, status: receipt.status, type, amount, recipient, guard: this.config.guardV2, at: new Date().toISOString() };
+    this.history.push(entry); return entry;
+  }
+  async #guardEncrypt(amount) {
+    const c = await this.#ctx();
+    const e = await c.sdk.encrypt({ values: [{ value: toBase(amount), type: 'euint64' }], contractAddress: this.config.guardV2, userAddress: c.account.address });
+    return [e.encryptedValues[0], e.inputProof];
+  }
+  async guardSetCap(amount) { assertAmountValue(amount, 'cap amount'); return this.#guardWrite('setCap', await this.#guardEncrypt(amount), 'guard-set-cap', amount); }
+  async guardSetDailyBudget(amount) { assertAmountValue(amount, 'daily budget amount'); return this.#guardWrite('setDailyBudget', await this.#guardEncrypt(amount), 'guard-set-budget', amount); }
+  async guardAuthorizeOperator(days = 1) {
+    const c = await this.#ctx(); await this.#requireFunded(c);
+    const until = BigInt(Math.floor(Date.now() / 1000) + days * 86400);
+    const hash = await c.walletClient.writeContract({ address: this.config.cUSDCMock, abi: [{ type: 'function', name: 'setOperator', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint48' }], outputs: [] }], functionName: 'setOperator', args: [this.config.guardV2, until] });
+    const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
+    const entry = { id: hash, status: receipt.status, type: 'guard-operator', amount: 0, guard: this.config.guardV2, at: new Date().toISOString() };
+    this.history.push(entry); return entry;
+  }
+  async guardSetAgent(address, hours = 1) {
+    const agent = assertAddress(address, 'agent address');
+    return this.#guardWrite('setAgent', [agent, BigInt(Math.floor(Date.now() / 1000) + hours * 3600)], 'guard-set-agent', 0, agent);
+  }
+  async guardSpend(recipient, amount) {
+    const to = assertAddress(recipient, 'recipient address');
+    assertAmountValue(amount, 'send amount');
+    const [enc, proof] = await this.#guardEncrypt(amount);
+    const entry = await this.#guardWrite('spend', [to, enc, proof], 'guard-spend', amount, to);
+    entry.note = 'enforced on-chain: over cap/budget transfers 0, no revert';
+    return entry;
+  }
+  async guardGrantAuditorView(address) {
+    const auditor = assertAddress(address, 'auditor address');
+    return this.#guardWrite('grantAuditorView', [auditor], 'guard-auditor-view', 0, auditor);
+  }
+  async guardRemaining() {
+    const c = await this.#ctx();
+    const h = await c.publicClient.readContract({ address: this.config.guardV2, abi: this.#guardAbi(), functionName: 'remainingOf', args: [c.account.address] });
+    const vals = await c.sdk.decryption.decryptValues([{ encryptedValue: h, contractAddress: this.config.guardV2 }]);
+    return { guard: this.config.guardV2, owner: c.account.address, remainingToday: fromBase(vals[h]) };
+  }
 }

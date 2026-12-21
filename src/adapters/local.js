@@ -28,6 +28,7 @@ export class LocalDemoAdapter {
     this.publicBalance = 5000;
     this.confidentialBalance = 0;
     this.auditors = new Map(); // address -> {scope, grantedAt}
+    this.guardCap = null; this.guardRemainingToday = null; this.guardAgents = new Map();
     this.history = [];
   }
 
@@ -111,5 +112,22 @@ export class LocalDemoAdapter {
       balances: this.balances(),
       history: this.history.filter((h) => h.type !== 'auditor-grant'),
     };
+  }
+
+  // GuardV2 simulation: same select-to-zero semantics as on-chain.
+  guardSetCap(amount) { this.guardCap = assertAmountValue(amount, 'cap amount'); return this.#receipt('guard-set-cap', this.guardCap); }
+  guardSetDailyBudget(amount) { this.guardRemainingToday = assertAmountValue(amount, 'daily budget amount'); return this.#receipt('guard-set-budget', this.guardRemainingToday); }
+  guardAuthorizeOperator() { return this.#receipt('guard-operator', 0); }
+  guardSetAgent(address) { const a = assertAddress(address, 'agent address'); this.guardAgents.set(a.toLowerCase(), true); return this.#receipt('guard-set-agent', 0, { recipient: a }); }
+  guardGrantAuditorView(address) { const a = assertAddress(address, 'auditor address'); return this.#receipt('guard-auditor-view', 0, { recipient: a }); }
+  guardRemaining() { return { guard: 'local-simulation', remainingToday: this.guardRemainingToday }; }
+  guardSpend(recipient, amount) {
+    const to = assertAddress(recipient, 'recipient address');
+    const amt = assertAmountValue(amount, 'send amount');
+    if (this.guardCap === null || this.guardRemainingToday === null) throw new Error('guard cap/budget not set');
+    const transferred = (amt <= this.guardCap && amt <= this.guardRemainingToday && amt <= this.confidentialBalance) ? amt : 0;
+    this.confidentialBalance = round6(this.confidentialBalance - transferred);
+    this.guardRemainingToday = round6(this.guardRemainingToday - transferred);
+    return this.#receipt('guard-spend', amt, { recipient: to, transferred, remainingToday: this.guardRemainingToday, note: 'simulated select-to-zero: over cap/budget transfers 0' });
   }
 }
