@@ -186,10 +186,7 @@ adapter.
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search
 - [x] BSC testnet RPC fallback chain with human-readable network errors (v0.2.2)
-
-### In progress
-
-- [x] Windows runtime retest (v0.2.1 PASS) of the packaged build
+- [x] Windows packaged `.exe` live Zama mode verified on a real Windows machine (v0.2.2 PASS: mint, wrap, confidential send, agent chat, live balances)
 
 ### Planned
 
@@ -210,9 +207,10 @@ adapter.
   client-side.
 - The web live-wallet path is implemented but not yet verified end-to-end in a
   real browser wallet; the simulation mode is fully tested.
-- Windows runtime of the v0.2.1 packaged build passed manual retest
-  (mouse, arrows, forgot passphrase, copy seed, exit). The script
-  distribution needs Node >= 22 on every platform.
+- Windows packaged `.exe` live Zama mode is verified on a real Windows
+  machine (v0.2.2, 2026-12-21: mint, wrap, confidential send, agent chat,
+  and live balances all passed; see `evidence/windows-live-v0.2.2.md`).
+  The script distribution needs Node >= 22 on every platform.
 
 ## License
 

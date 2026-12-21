@@ -115,8 +115,9 @@ No Node needed for the TUI/demo:
   https://github.com/lawswit/fherminal/releases/download/v0.2.2/FHErminal-small.exe
   sha256 `c04cddfebb8bae841e8922e2a61cad1e661686681a6e4858bf4e62dca7a18092`
 
-Live Zama inside the packaged binary is not verified; use the script release
-for live mode. macOS binary: coming soon; the script release runs on macOS.
+Live Zama inside the packaged Windows binary is verified on a real
+Windows machine (v0.2.2, 2026-12-21: mint, wrap, confidential send,
+agent chat, live balances). macOS binary: coming soon; the script release runs on macOS.
 
 ## Links
 

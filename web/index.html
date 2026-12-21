@@ -460,8 +460,10 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
       still NOT VERIFIED and labeled as such.</p></details>
     <details><summary>requirements</summary>
       <p>Node.js ≥ 22 and the ~276 KiB script release, or the standalone
-      Windows binary. Live mode additionally needs one npm install and a
-      testnet-only key in .env.local.</p></details>
+      Windows binary. Live Zama mode in the packaged Windows exe is
+      verified on a real Windows machine (v0.2.2: mint, wrap, send, agent
+      chat, live balances). Live mode additionally needs one npm install
+      beside the exe.</p></details>
   </div>
 </section>
 
@@ -692,8 +694,8 @@ antivirus heuristics more readily than the standard .exe</span></div>
           webseed: the official GitHub v0.2.2 release assets<br>
           verify the sha256 of each file after downloading</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="btn primary" type="button" data-copy="magnet:?xt=urn:btih:4d30de6f5040b43418aa1011003f9ea94c3ea232&amp;dn=v0.2.2&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F">copy magnet link</button>
-            <a class="btn" href="magnet:?xt=urn:btih:4d30de6f5040b43418aa1011003f9ea94c3ea232&amp;dn=v0.2.2&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F" target="_blank" rel="noopener noreferrer">open magnet link</a>
+            <button class="btn primary" type="button" data-copy="magnet:?xt=urn:btih:4d30de6f5040b43418aa1011003f9ea94c3ea232&amp;dn=v0.2.2&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2F%3Cowner%3E%2Ffherminal%2Freleases%2Fdownload%2F">copy magnet link</button>
+            <a class="btn" href="magnet:?xt=urn:btih:4d30de6f5040b43418aa1011003f9ea94c3ea232&amp;dn=v0.2.2&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2F%3Cowner%3E%2Ffherminal%2Freleases%2Fdownload%2F" target="_blank" rel="noopener noreferrer">open magnet link</a>
             <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.2/fherminal.torrent" target="_blank" rel="noopener noreferrer">download .torrent</a>
           </div>
         </div>
@@ -994,7 +996,7 @@ fherminal-script.tar.gz      298,953</div>
     clock.textContent=d.toTimeString().slice(0,8);},1000);
   var sb=document.getElementById("sb-block");
   function block(){
-    fetch("https://data-seed-prebsc-1-s1.binance.org:8545",{method:"POST",
+    fetch("https://data-seed-prebsc-1-s1.bnbchain.org:8545",{method:"POST",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_blockNumber",params:[]})})
     .then(function(r){return r.json();})
@@ -1123,7 +1125,12 @@ fherminal-script.tar.gz      298,953</div>
   tabSim.addEventListener("click",function(){setMode(false);});
   tabLive.addEventListener("click",function(){setMode(true);});
 
-  var RPC="https://data-seed-prebsc-1-s1.binance.org:8545";
+  var RPCS=["https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+    "https://data-seed-prebsc-1-s2.bnbchain.org:8545",
+    "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
+    "https://data-seed-prebsc-2-s2.bnbchain.org:8545",
+    "https://bsc-testnet-rpc.publicnode.com","https://bsc-testnet.drpc.org"];
+  var RPC=RPCS[0];
   var C_USDC="0xbD875FBC6048461f703691793049Da082CeF9e78";
   var USDC="0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC";
   var logEl=document.getElementById("live-log"),addrEl=document.getElementById("live-addr"),tbnbEl=document.getElementById("live-tbnb");
@@ -1136,10 +1143,26 @@ fherminal-script.tar.gz      298,953</div>
   function short(a){return a.slice(0,6)+"…"+a.slice(-4);}
   function amtBase(){var v=parseFloat(amtEl.value);if(!isFinite(v)||v<=0)throw new Error("enter a positive amount");return BigInt(Math.round(v*1e6));}
   function txLink(h){return '<a href="https://testnet.bscscan.com/tx/'+h+'" target="_blank" rel="noopener noreferrer">'+h.slice(0,18)+'…</a>';}
+  function friendly(e){
+    var m=String((e&&e.shortMessage)||(e&&e.message)||e||"unexpected failure");
+    if(/fetch failed|HTTP request failed|network/i.test(m))
+      return "could not reach BSC testnet RPC — check connection and retry (fallback endpoints are tried automatically)";
+    return m.split("\n").find(function(l){return l.trim();}).slice(0,180);
+  }
   async function rpc(method,params){
-    var r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method:method,params:params})});
-    var j=await r.json();if(j.error)throw new Error(j.error.message||"RPC error");return j.result;
+    var last=null;
+    for(var i=0;i<RPCS.length;i++){
+      var url=RPCS[(RPCS.indexOf(RPC)+i)%RPCS.length];
+      try{
+        var r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({jsonrpc:"2.0",id:1,method:method,params:params})});
+        if(!r.ok)throw new Error("HTTP "+r.status);
+        var j=await r.json();if(j.error)throw new Error(j.error.message||"RPC error");
+        if(RPC!==url){RPC=url;log("RPC endpoint: "+url+" (fallback)");}
+        return j.result;
+      }catch(e){last=e;}
+    }
+    throw last||new Error("RPC unavailable");
   }
   async function refresh(){
     if(!account)return;
@@ -1149,7 +1172,7 @@ fherminal-script.tar.gz      298,953</div>
       var data="0x70a08231"+account.slice(2).toLowerCase().padStart(64,"0");
       var pub=await rpc("eth_call",[{to:USDC,data:data},"latest"]);
       pubEl.textContent=(Number(BigInt(pub))/1e6).toLocaleString("en-US",{minimumFractionDigits:2});
-    }catch(e){log('<span class="r">RPC read failed: '+e.message+"</span>");}
+    }catch(e){log('<span class="r">RPC read failed: '+friendly(e)+"</span>");}
   }
   async function ensureChain(){
     try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x61"}]});}
@@ -1158,7 +1181,7 @@ fherminal-script.tar.gz      298,953</div>
         await window.ethereum.request({method:"wallet_addEthereumChain",params:[{
           chainId:"0x61",chainName:"BNB Smart Chain Testnet",
           nativeCurrency:{name:"tBNB",symbol:"tBNB",decimals:18},
-          rpcUrls:[RPC],blockExplorerUrls:["https://testnet.bscscan.com"]}]});
+          rpcUrls:RPCS,blockExplorerUrls:["https://testnet.bscscan.com"]}]});
       }else throw e;
     }
   }
@@ -1177,7 +1200,7 @@ fherminal-script.tar.gz      298,953</div>
       log('<span class="g">connected</span> '+short(account)+" · BSC testnet (chain 97)");
       ["mint","shield","decrypt","unshield"].forEach(function(k){btns[k].disabled=false;});
       await refresh();
-    }catch(e){log('<span class="r">connect failed: '+(e.message||e)+"</span>");}
+    }catch(e){log('<span class="r">connect failed: '+friendly(e)+"</span>");}
   });
   async function sendTx(to,data,label){
     log(label+" — confirm in your wallet…");
@@ -1194,7 +1217,7 @@ fherminal-script.tar.gz      298,953</div>
   function encUint(v){return v.toString(16).padStart(64,"0");}
   btns.mint.addEventListener("click",async function(){
     try{await sendTx(USDC,"0x40c10f19"+encAddr(account)+encUint(amtBase()),"mint USDCMock");await refresh();}
-    catch(e){log('<span class="r">mint failed: '+(e.message||e)+"</span>");}
+    catch(e){log('<span class="r">mint failed: '+friendly(e)+"</span>");}
   });
   async function zama(){
     if(sdkCtx)return sdkCtx;
@@ -1206,6 +1229,7 @@ fherminal-script.tar.gz      298,953</div>
       import("https://esm.sh/@zama-fhe/sdk@3.9.2/web"),
       import("https://esm.sh/viem@2.58.14")
     ]);
+    await rpc("eth_chainId",[]);
     var chain=Object.assign({},mods[2].bscTestnet,{network:RPC});
     var viemChain={id:97,name:"BNB Smart Chain Testnet",nativeCurrency:{name:"tBNB",symbol:"tBNB",decimals:18},rpcUrls:{default:{http:[RPC]}}};
     var publicClient=mods[4].createPublicClient({chain:viemChain,transport:mods[4].http(RPC)});
@@ -1218,7 +1242,7 @@ fherminal-script.tar.gz      298,953</div>
     return sdkCtx;
   }
   function sdkFail(e){
-    log('<span class="a">Zama SDK browser load failed — live shield/decrypt unavailable in this browser.</span> '+(e.message||e)+' Simulation mode is unaffected; the CLI/script live path is already verified on-chain.');
+    log('<span class="a">Zama SDK browser load failed — live shield/decrypt unavailable in this browser.</span> '+friendly(e)+' Simulation mode is unaffected; the CLI/script live path is already verified on-chain.');
   }
   btns.shield.addEventListener("click",async function(){
     try{var c=await zama();log("shield — confirm in your wallet…");
