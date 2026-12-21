@@ -372,25 +372,40 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return lines;
     }
     if (s.deck === 'agent') {
-      const lines = [paint(C.bold, 'AGENT CHAT'), ...wrapText(paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), inner), ''];
-      const hist = (s.chat || []).slice(-6);
-      if (!hist.length) lines.push(paint(C.dim, 'agent: hi — try a chip below, or type e.g. shield 100'));
-      for (const m of hist) {
-        lines.push(...wrapText(m.who === 'you' ? paint(C.white, `you: ${m.text}`) : paint(C.green, `agent: ${linkifyTx(m.text)}`), inner));
-      }
-      lines.push('');
-      // Chips wrap into rows; selected chip is a phosphor block.
-      let row = ''; let rowW = 0;
+      // Budget to the deck height renderMain will actually show, so the
+      // input line is ALWAYS visible: header + latest chat (auto-scroll
+      // to bottom) + a window of chip rows around the selected chip +
+      // fixed input/hint at the bottom.
+      const rows = out.rows || 24; const cols = out.columns || 120;
+      const wide = cols >= 118;
+      const deckMax = wide ? Math.max(3, rows - 8)
+        : Math.max(3, (rows - 1) - 7 - (rows >= 28 ? 4 : 0) - (rows >= 28 ? 2 : 0));
+      const header = [paint(C.bold, 'AGENT CHAT'),
+        ...wrapText(paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), inner)];
+      const input = ['', paint(C.amber, '> ') + (s.agentText || paint(C.placeholder, 'type a command…')) + '▌',
+        ...wrapText(paint(C.dim, 'Enter send · Tab chips/input · ←→↑↓ pick chip · click chip · Esc back'), inner)];
+      // Chips wrap into rows; show a window containing the selected chip.
+      const chipRows = []; let row = ''; let rowW = 0; let selRow = 0;
       AGENT_CHIPS.forEach((chip, i) => {
         const label = `[ ${chip.label} ]`;
         const cell = i === s.chipSel && s.chipFocus ? paint(C.selBg, label) : paint(C.amber, label);
-        if (row && rowW + 1 + label.length > inner) { lines.push(row); row = cell; rowW = label.length; }
+        if (row && rowW + 1 + label.length > inner) { chipRows.push(row); row = cell; rowW = label.length; }
         else { row = row ? `${row} ${cell}` : cell; rowW += (rowW ? 1 : 0) + label.length; }
+        if (i === s.chipSel) selRow = chipRows.length;
       });
-      if (row) lines.push(row);
-      lines.push('', paint(C.amber, '> ') + (s.agentText || paint(C.placeholder, 'type a command…')) + '▌',
-        ...wrapText(paint(C.dim, 'Enter send · Tab chips/input · ←→↑↓ pick chip · click chip · Esc back'), inner));
-      return lines;
+      if (row) chipRows.push(row);
+      const chipBudget = Math.max(1, Math.min(3, deckMax - header.length - input.length - 2));
+      const chipStart = Math.max(0, Math.min(selRow - Math.floor(chipBudget / 2),
+        Math.max(0, chipRows.length - chipBudget)));
+      const chips = chipRows.slice(chipStart, chipStart + chipBudget);
+      // Chat history: every message wrapped, latest lines win (scroll down).
+      const histLines = [];
+      if (!(s.chat || []).length) histLines.push(paint(C.dim, 'agent: hi — try a chip below, or type e.g. shield 100'));
+      for (const m of s.chat || []) {
+        histLines.push(...wrapText(m.who === 'you' ? paint(C.white, `you: ${m.text}`) : paint(C.green, `agent: ${linkifyTx(m.text)}`), inner));
+      }
+      const histBudget = Math.max(1, deckMax - header.length - chips.length - input.length - 1);
+      return [...header, ...histLines.slice(-histBudget), '', ...chips, ...input].slice(0, deckMax);
     }
     if (s.deck === 'help') {
       const all = [
