@@ -346,7 +346,7 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
   .agents .copy:focus-visible,.agents .prompt a:focus-visible{outline:2px solid #fff;outline-offset:2px}
   @media(max-width:560px){.agents{padding:14px}.agents .prompt{flex-direction:column}.agents code{flex:none;min-width:0;font-size:13.5px}.agents .copy,.agents .prompt a{width:100%;justify-content:center;text-align:center}}
   @media(prefers-reduced-motion:reduce){.agents-label::after{animation:none}.agents .copy{transition:none}}
-.version-dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:80;text-align:center;font-family:var(--mono);pointer-events:none}.version-dock .load{color:#f5b544;letter-spacing:.08em;text-shadow:0 0 14px rgba(87,227,137,.35)}.version-dock .load b{color:#57e389}.version-dock .ver{margin-top:3px;color:#57e389;font-weight:800;animation:verPulse 1.6s ease-in-out infinite}@keyframes verPulse{0%,100%{opacity:.65;text-shadow:0 0 4px rgba(87,227,137,.3)}50%{opacity:1;text-shadow:0 0 18px rgba(87,227,137,.9)}}@media(prefers-reduced-motion:reduce){.version-dock .ver{animation:none}}</style>
+</style>
 </head>
 <body>
 <div class="scanlines" aria-hidden="true"></div>
@@ -1329,7 +1329,10 @@ fherminal-script.tar.gz      299,188</div>
     "0xf468c93b4f9c5fc72698d0674b7c5c61ced124dc":1,
     "0xabddf16203a39311ec209d54d23e1e2b2d856b5e":1,
     "0x5f22476882b038e434a43fe44c7a75366ca3a863":1,
-    "0x84c5b9669b1ba109d31096c64afef1473ac4db43":1
+    "0x84c5b9669b1ba109d31096c64afef1473ac4db43":1,
+    "0x5f354bf9200a386ee861dc344b0af52e101a5513":1,
+    "0xe5f64837a2237b8a83f82da788089f2f15ad3c88":1,
+    "0x66a9d3b359d025629701ce92323e1e5a806bc6b6":1
   };
   var ADDRS=Object.keys(CONTRACTS);
   var DEPLOYERS={
@@ -1575,5 +1578,5 @@ fherminal-script.tar.gz      299,188</div>
   }else start();
 })();
 </script>
-<div class="version-dock" aria-label="FHErminal version"><div class="load">[<b>########################</b>] <b>100%</b> Ready</div><div class="ver">◆ FHErminal v0.2.6</div></div></body>
+</body>
 </html>
