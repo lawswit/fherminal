@@ -56,7 +56,7 @@ compliance that demands visibility without handing over control.
 | **Confidentiality design** — what stays encrypted, who decrypts | Balances, amounts, cap, daily budget, remaining: ciphertext only. Owner decrypts own; recipient own receipt; granted auditor cap/remaining/balance view-only, never spend; public sees handles, addresses, timing. Overspend transfers 0 with no revert, so no verdict leaks | decrypt matrix below, [`evidence/auditor-acl.md`](evidence/auditor-acl.md) |
 | **Functionality on BSC testnet** | Full loop live: mint/shield/confidential transfer (recipient decrypts exactly 37.5)/unshield; GuardV2 enforced cap 250 + daily budget 70: spend 50 ok, 300 over cap -> 0, 30 over remaining -> 0, agent spend 20 ok, budget exhausted spend 1 -> 0; auditor decrypts remaining | [`evidence/proof-loop.md`](evidence/proof-loop.md), [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md) |
 | **UX of encrypted state** | Terminal dual public/confidential balances, sealed/open deck, guard + leak-check in plain language before broadcast, agent chat commands, clickable tx hashes, honest simulation labeling, Windows exe live-verified | [`evidence/windows-live-v0.2.2.md`](evidence/windows-live-v0.2.2.md), docs screenshots |
-| **Mainnet readiness** | Clean tested documented production path: adapter isolation (chain/token/guard config in one place), scrypt+AES-256-GCM keystore, deterministic test suite, Sourcify exact-match policy/guard-v1 contracts, SECURITY.md; remaining gaps (allowlist, web wallet e2e, macOS binary) listed under Known limits, not hidden | [`SECURITY.md`](SECURITY.md), `npm test` |
+| **Mainnet readiness** | Clean tested documented production path: adapter isolation (chain/token/guard config in one place), scrypt+AES-256-GCM keystore, deterministic test suite, all five contracts BscScan + Sourcify exact-match verified, GuardV4 allowlist/agent expiry/auditor revoke live, web live-wallet e2e verified, SECURITY.md; remaining gap (macOS binary, skipped by decision; script runs on macOS) listed under Known limits, not hidden | [`SECURITY.md`](SECURITY.md), `npm test` |
 
 ### Who can decrypt what
 
@@ -139,7 +139,7 @@ audit view <address>      Show what an authorized auditor can see
 policy                    Show agent spend-guard policy
 leak-check <amount> [...] Score metadata leakage for a planned send
 history                   History of this process
-settings                  RPC / network settings
+settings                  RPC / network settings (TUI: theme, refresh, lock, RPC test, export/import)
 demo                      Non-interactive scripted demo (local simulation)
 tui                       Full-screen TUI (create/import, password, palette)
 ```

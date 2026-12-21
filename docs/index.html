@@ -447,6 +447,9 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
       <tr><td>Keystore</td><td><code>~/.fherminal/</code>, scrypt + AES-256-GCM, modes 0700/0600</td></tr>
     </tbody>
   </table></div>
+  <p>TUI Settings also controls theme (phosphor/amber/magenta/cyan),
+  live auto-refresh interval, auto-lock, RPC endpoint test (chain/block/latency),
+  settings export/import as JSON (no secrets), and immediate vault lock.</p>
   <p><code>node fherminal.mjs settings</code> prints the active RPC and
   network configuration. The TUI settings screen lets you review the RPC
   endpoint; remember that a public RPC sees your IP — the leak-check counts

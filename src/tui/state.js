@@ -18,6 +18,7 @@ export function loadState(walletName) {
     if (!j || typeof j !== 'object') return null;
     return {
       sim: j.sim && typeof j.sim === 'object' ? j.sim : null,
+      settings: normalizeSettings(j.settings),
       addressBook: Array.isArray(j.addressBook)
         ? j.addressBook.filter((e) => e && /^0x[0-9a-fA-F]{40}$/.test(e.address || ''))
           .map((e) => ({ name: String(e.name || '').slice(0, 32), address: e.address }))
@@ -58,4 +59,27 @@ export function restoreSim(adapter, sim) {
   adapter.history = Array.isArray(sim.history) ? sim.history.slice(-200) : [];
   adapter.auditors = new Map(Array.isArray(sim.auditors) ? sim.auditors : []);
   return true;
+}
+
+export const SETTING_THEMES = ['phosphor', 'amber', 'magenta', 'cyan'];
+/** Validate persisted/imported settings; never carries secrets. */
+export function normalizeSettings(raw) {
+  const j = raw && typeof raw === 'object' ? raw : {};
+  const rpcUrls = Array.isArray(j.rpcUrls)
+    ? j.rpcUrls.filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, 8)
+    : (typeof j.rpcUrl === 'string' && /^https?:\/\//.test(j.rpcUrl) ? [j.rpcUrl] : []);
+  const num = (v, d, lo, hi) => (Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Number(v) : d);
+  return {
+    theme: SETTING_THEMES.includes(j.theme) ? j.theme : 'phosphor',
+    refreshSec: num(j.refreshSec, 15, 0, 300),
+    autoLockMin: num(j.autoLockMin, 5, 0, 120),
+    adapter: ['zama', 'local'].includes(j.adapter) ? j.adapter : null,
+    rpcUrls,
+  };
+}
+export const exportSettings = (settings) => JSON.stringify({ fherminalSettings: 1, ...normalizeSettings(settings) });
+export function importSettings(text) {
+  const j = JSON.parse(String(text || ''));
+  if (!j || typeof j !== 'object' || j.fherminalSettings !== 1) throw new Error('not a FHErminal settings export');
+  return normalizeSettings(j);
 }

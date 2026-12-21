@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   renderCreateWallet, renderModePicker, renderPassword, renderMain,
-  paletteLines, reviewLines, stripAnsi, PALETTE_FLAT,
+  paletteLines, paletteRows, deckInnerWidth, setTheme, C, reviewLines, stripAnsi, PALETTE_FLAT, sparkline, guardMeter, ledgerStrip, shortcutLines, versionLine,
 } from '../src/tui/render.js';
 import { encryptSecret, decryptSecret, saveWallet, unlockWallet, listWallets } from '../src/tui/keystore.js';
+import { normalizeSettings, exportSettings, importSettings } from '../src/tui/state.js';
 
 test('create vault screen carries original FHErminal identity', () => {
   const frame = stripAnsi(renderCreateWallet(
@@ -985,6 +986,17 @@ sys.stdout.buffer.write(out)
   assert.ok(out.includes('Opening BscScan tx 0xcdcdcdcd'), 'mouse click resolved truncated hash\n' + String(res.stderr).slice(-3500));
 });
 
+test('sparkline, guard meter, ledger strip, shortcuts, version footer', () => {
+  assert.match(stripAnsi(sparkline([1, 5, 3, 9])), /[▁-█]/);
+  assert.match(stripAnsi(guardMeter(500, 1000)), /50%/);
+  assert.match(stripAnsi(ledgerStrip([{ type: 'send', amount: 5, status: 'ok', id: 'local-1' }], 0, 80).join('\n')), /ledger trail/);
+  assert.match(stripAnsi(shortcutLines(80).join('\n')), /SHORTCUTS/);
+  assert.match(stripAnsi(versionLine(80, 0)), /FHErminal v0\.2\.6/);
+  const frame = stripAnsi(renderMain({ name: 'w', address: '0x' + '1'.repeat(40), balances: { confidential: 5, public: 9 }, deckLines: ['x'], activity: [{ type: 'send', amount: 5, status: 'ok', id: 'local-1' }], balanceHistory: [1, 5], guardUsed: 250, guardCap: 1000, toast: '✓ send OK', progress: 100, status: 'Ready' }, 120, 40));
+  assert.match(frame, /ledger trail/); assert.match(frame, /guard/); assert.match(frame, /send OK/);
+  assert.ok(frame.split('\n').length <= 39);
+});
+
 test('PTY 100x30: agent help wheel/arrow scroll, Enter and click use command', () => {
   const home = mkdtempSync(join(tmpdir(), 'fherminal-agenthelp-'));
   process.env.FHERMINAL_HOME = home;
@@ -1041,6 +1053,7 @@ def screen():
     return '\\n'.join(''.join(row) for row in rows)
 def send(data, quiet=0.35):
     os.write(fd, data); drain(quiet)
+drain(0.6)
 send(b'old-password-1\\r', 0.7)
 send(b'a')
 for ch in b'help': send(bytes([ch]), 0.06)
@@ -1073,4 +1086,80 @@ sys.stdout.buffer.write(out)
 `.replace('HOME_PLACEHOLDER', home);
   const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
   assert.equal(res.status, 0, String(res.stderr).slice(-4000));
+});
+
+test('PTY interactive spend guard + leak-check forms have actions', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-guardform-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed }, 'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.environ['FHERMINAL_REDUCED_MOTION'] = '1'
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+E=b'\\r'; ESC=b'\\x1b'; END=b'\\x1b[F'
+for keys in [b'old-password-1\\r', b'x', b'a', b'policy\\r', END, E, ESC,
+             b'a', b'leak-check 100\\r', END, E, ESC, b'q', b'y']:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = res.stdout.toString('utf8');
+  assert.match(out, /SPEND GUARD — edit \+ action/);
+  assert.match(out, /SPEND GUARD APPLIED/);
+  assert.match(out, /LEAK-CHECK .*choose action/);
+  assert.match(out, /SEND SEALED/);
+});
+
+test('palette arrow-up rows match render, Switch wallet appears once', () => {
+  for (const width of [80, 100, 104, 120, 140]) {
+    for (const compact of [false, true]) {
+      const inner = deckInnerWidth(width);
+      const rows = paletteRows(inner, compact);
+      assert.deepEqual(rows.flat(), PALETTE_FLAT.map((_, i) => i), `${width} compact=${compact}`);
+      const last = PALETTE_FLAT.length - 1;
+      const row = rows.findIndex((r) => r.includes(last));
+      const col = rows[row].indexOf(last);
+      const up = rows[(row + rows.length - 1) % rows.length];
+      assert.ok(up[Math.min(col, up.length - 1)] < last, 'arrow-up leaves Switch wallet upward');
+      const text = stripAnsi(paletteLines(last, inner, compact).join('\n'));
+      assert.equal(text.split('Switch wallet').length - 1, 1, `${width} duplicate Switch wallet`);
+    }
+  }
+});
+
+test('settings theme/refresh/lock/RPC export-import normalize safely', () => {
+  assert.equal(setTheme('magenta'), 'magenta');
+  assert.match(C.selBg, /48;5;170/);
+  assert.equal(setTheme('bogus'), 'phosphor');
+  const json = exportSettings({ theme: 'cyan', refreshSec: 30, autoLockMin: 2,
+    adapter: 'zama', rpcUrls: ['https://rpc.example'], seed: 'must-not-export' });
+  assert.doesNotMatch(json, /must-not-export|seed/);
+  assert.deepEqual(importSettings(json), { theme: 'cyan', refreshSec: 30, autoLockMin: 2,
+    adapter: 'zama', rpcUrls: ['https://rpc.example'] });
+  assert.deepEqual(normalizeSettings({ theme: 'x', refreshSec: 9999, autoLockMin: -1,
+    rpcUrls: ['javascript:bad'] }), { theme: 'phosphor', refreshSec: 15, autoLockMin: 5,
+    adapter: null, rpcUrls: [] });
+  assert.throws(() => importSettings('{}'), /not a FHErminal settings export/);
 });

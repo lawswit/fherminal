@@ -16,13 +16,13 @@ import {
   normalizeAdapterName, parseRpcUrls, rpcCandidates, displayRpcUrl, friendlyError,
 } from '../core/network.js';
 import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js';
-import { loadState, saveState, snapshotSim, restoreSim } from './state.js';
+import { loadState, saveState, snapshotSim, restoreSim, normalizeSettings, exportSettings, importSettings } from './state.js';
 import { qrAscii } from './qr.js';
 import { spawn, execFileSync } from 'node:child_process';
 import { CURRENT_VERSION, checkLatest, pickAsset, downloadVerified, restartCommand } from '../core/update.js';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
-  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fieldLines, fitFrame, stripAnsi, visLen, LOGO_MINI, deckCapacity,
+  renderMain, formatMoney, paletteLines, paletteRows, deckInnerWidth, setTheme, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fieldLines, fitFrame, stripAnsi, visLen, LOGO_MINI, deckCapacity,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
@@ -255,7 +255,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     deck: 'balances', paletteSel: 0, form: null, review: null, info: [],
     activity: [], selectedActivity: 0, progress: 100, progressLabel: 'Ready',
     tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl, rpcUrls: [ZAMA_BSC_TESTNET.rpcUrl], rpcAttempts: [],
-    addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, infoScroll: 0, infoSel: 0, infoRef: null, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances', toast: '', toastOk: true, toastUntil: 0, balanceHistory: [],
+    addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, infoScroll: 0, infoSel: 0, infoRef: null, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances', toast: '', toastOk: true, toastUntil: 0, balanceHistory: [], theme: 'phosphor', refreshSec: 15, lastRefreshAt: 0,
   };
 
   // Repaint in place, never scroll: alternate screen buffer, frame hard-fit
@@ -334,8 +334,10 @@ export async function runTui({ adapterName = 'local' } = {}) {
         unwrap: 'Moves confidential balance back to public USDCMock.',
         mint: 'Live faucet: mints testnet USDCMock to your wallet. Needs tBNB gas.',
         auditor: 'Grant = view-only balance decrypt for that address. They cannot spend.',
-        leak: 'Scores metadata leakage for a planned send. Nothing moves.',
-        settings: 'Adapter: live/zama = LIVE BSC testnet, local/simulation/sim = simulation. RPC: one URL or comma-separated list; built-in fallbacks are tried automatically.',
+        leak: 'Scores metadata leakage for a planned send. Nothing moves. Result opens actions: send / edit / back.',
+        policy: 'Edit caps, then Action: apply (local pre-broadcast), test, cap, budget, remaining. cap/budget go to seal-check review first.',
+        'leak-result': 'Type action send, edit, or back, then Enter. Send opens the sealed-send form prefilled.',
+        settings: 'Theme phosphor/amber/magenta/cyan · Refresh sec 0=off · Action apply, rpc-test, export (copies JSON), import (paste JSON), or lock. Adapter live/zama or local/simulation/sim.',
         'export-seed': 'Seed is shown once after passphrase confirmation. Never share it.',
         'addressbook-add': 'Saved recipients only — adding an address sends nothing.',
       };
@@ -519,14 +521,14 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   function mainState(w) {
-    const deckW = w >= 100 ? (w - 1) - 24 - 3 : w - 1; // match renderMain layout
+    const inner = deckInnerWidth(w); // exact renderMain deck inner width
     const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check', agent: 'agent', help: 'help', shortcuts: 'shortcuts' };
     return {
       name: s.walletName, address: s.address,
       handle: s.balances?.confidentialHandle, network: 'BSC Testnet',
       sync: s.sync, gas: s.gas, tbnb: s.tbnb, relayer: s.relayer, adapterLabel: s.adapterLabel,
       balances: s.displayBalances || s.balances, deckTitle: titles[s.deck] || 'cipher deck',
-      deckLines: deckLines(Math.max(30, deckW - 4)),
+      deckLines: deckLines(inner),
       activity: s.ledgerFilter
         ? s.activity.filter((a) => `${a.type} ${a.status} ${a.recipient || ''} ${a.id}`.toLowerCase().includes(s.ledgerFilter.toLowerCase()))
         : s.activity,
@@ -548,6 +550,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
     saveState(s.walletName || s.name, {
       sim: currentAdapter === 'local' ? snapshotSim(s.adapter) : (loadState(s.walletName || s.name)?.sim ?? null),
       addressBook: s.addressBook,
+      settings: normalizeSettings({ theme: s.theme, refreshSec: s.refreshSec,
+        autoLockMin: s.autoLockMin, adapter: currentAdapter, rpcUrls: s.rpcUrls }),
     });
   }
   function resolveRecipient(v) {
@@ -718,6 +722,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
     const saved = loadState(s.walletName || s.name);
     if (saved) {
       s.addressBook = saved.addressBook;
+      const cfg = normalizeSettings(saved.settings);
+      s.theme = setTheme(cfg.theme); s.refreshSec = cfg.refreshSec; s.autoLockMin = cfg.autoLockMin;
+      if (cfg.rpcUrls.length) { s.rpcUrls = cfg.rpcUrls; s.rpcUrl = cfg.rpcUrls[0]; }
       if (currentAdapter === 'local') restoreSim(s.adapter, saved.sim);
     }
     s.lastActivityAt = Date.now();
@@ -731,9 +738,13 @@ export async function runTui({ adapterName = 'local' } = {}) {
     }, 1000);
     s.idleTimer.unref?.();
     clearInterval(s.autoRefreshTimer);
+    s.lastRefreshAt = Date.now();
     s.autoRefreshTimer = setInterval(() => {
-      if (!quitting && s.screen === 'main' && currentAdapter === 'zama' && !s.busy) { refresh(); fetchGas(); }
-    }, 15000);
+      if (quitting || s.screen !== 'main' || currentAdapter !== 'zama' || s.busy) return;
+      if (s.refreshSec > 0 && Date.now() - s.lastRefreshAt >= s.refreshSec * 1000) {
+        s.lastRefreshAt = Date.now(); refresh(); fetchGas();
+      }
+    }, 1000);
     s.autoRefreshTimer.unref?.();
     s.progress = 100; s.progressLabel = 'Ready';
     if (currentAdapter === 'zama') await switchAdapter('zama');
@@ -825,11 +836,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
       auditor: { title: 'AUDITOR selective disclosure (view-only)', fields: [
         { key: 'recipient', label: 'Auditor', value: '', placeholder: '0x auditor address (40 hex)' },
         { key: 'action', label: 'Grant/view', value: '', placeholder: 'grant or view' }] },
-      leak: { title: 'LEAK-CHECK planned send', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' }] },
-      settings: { title: 'SETTINGS — adapter / RPC', fields: [
+      leak: { title: 'LEAK-CHECK planned send', fields: [
+        { key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' },
+        { key: 'recipient', label: 'Recipient', value: '', placeholder: 'optional 0x address or book name' },
+        { key: 'minutes', label: 'Min since wrap', value: '', placeholder: 'optional, e.g. 5' },
+        { key: 'privateRpc', label: 'Private RPC? y/n', value: '', placeholder: 'n = public RPC' }] },
+      policy: { title: 'SPEND GUARD — edit + action', fields: [
+        { key: 'capPerTx', label: 'Per-tx cap', value: String(policy.capPerTx) },
+        { key: 'dailyCap', label: 'Daily cap', value: String(policy.dailyCap) },
+        { key: 'auditAbove', label: 'Audit above', value: String(policy.requireAuditAbove) },
+        { key: 'allowlist', label: 'Allowlist', value: policy.allowlist.join(','), placeholder: 'blank = any, or 0x…,0x…' },
+        { key: 'testRecipient', label: 'Test recipient', value: '', placeholder: 'for Action=test' },
+        { key: 'testAmount', label: 'Test amount', value: '', placeholder: 'for Action=test' },
+        { key: 'auditor', label: 'Auditor? y/n', value: '', placeholder: 'for Action=test' },
+        { key: 'action', label: 'Action', value: 'apply', placeholder: 'apply | test | cap | budget | remaining' }] },
+      settings: { title: 'SETTINGS — theme / refresh / lock / RPC', fields: [
         { key: 'adapter', label: 'Adapter', value: '', placeholder: currentAdapter === 'zama' ? 'zama/live — type local/simulation/sim for simulation' : 'local/simulation/sim — type zama/live for LIVE' },
         { key: 'rpc', label: 'RPC URL', value: s.rpcUrls.join(',') },
-        { key: 'autolock', label: 'Auto-lock min', value: '', placeholder: String(s.autoLockMin) + ' (0 = off)' }] },
+        { key: 'theme', label: 'Theme', value: s.theme, placeholder: 'phosphor | amber | magenta | cyan' },
+        { key: 'refresh', label: 'Refresh sec', value: String(s.refreshSec), placeholder: '0 = off, 5-300 live auto-refresh' },
+        { key: 'autolock', label: 'Auto-lock min', value: String(s.autoLockMin), placeholder: '0 = off, max 120' },
+        { key: 'action', label: 'Action', value: 'apply', placeholder: 'apply | rpc-test | export | import | lock' },
+        { key: 'importJson', label: 'Import JSON', value: '', placeholder: 'paste exported settings JSON for Action=import' }] },
       mint: { title: 'MINT USDCMock (live faucet)', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 USDCMock' }] },
       'export-seed': { title: 'EXPORT SEED — confirm passphrase', fields: [{ key: 'passphrase', label: 'Passphrase', value: '', placeholder: 'vault passphrase' }] },
       'addressbook-add': { title: 'ADDRESS BOOK — add recipient', fields: [
@@ -837,14 +865,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         { key: 'recipient', label: 'Address', value: '', placeholder: '0x recipient address (40 hex)' }] },
     };
     if (forms[action]) { s.form = { action, focus: 0, ...forms[action] }; s.deck = 'form'; return draw(); }
-    if (action === 'policy') {
-      s.info = ['SPEND GUARD — agent caps', '', `per-tx cap      ${policy.capPerTx}`,
-        `daily cap       ${policy.dailyCap}`, `audit above     ${policy.requireAuditAbove}`,
-        `allowlist       ${policy.allowlist.length ? policy.allowlist.join(', ') : '(any recipient)'}`,
-        '', 'Evaluated BEFORE any confidential transfer is constructed.',
-        `GuardV2 enforced ${addrLink('0xabddf16203a39311ec209d54d23e1e2b2d856b5e', '0xabddf1…856b5e')} · policy ${addrLink('0x5f22476882b038e434a43fe44c7a75366ca3a863', '0x5f2247…a863')}`];
-      s.deck = 'info';
-    } else if (action === 'live') {
+    if (action === 'live') {
       return switchAdapter(currentAdapter === 'zama' ? 'local' : 'zama');
     } else if (action === 'faucet') {
       if (currentAdapter === 'zama') {
@@ -1021,6 +1042,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
     return submitForm();
   }
 
+  async function testRpcEndpoints(urls) {
+    const lines = ['RPC TEST — BSC Testnet (chain 97)', ''];
+    for (const url of urls) {
+      const started = Date.now();
+      try {
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 4000);
+        const call = async (method) => {
+          const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: [] }), signal: ctl.signal });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const j = await r.json(); if (j.error || j.result === undefined) throw new Error(j.error?.message || 'empty result');
+          return j.result;
+        };
+        const chain = await call('eth_chainId'); const block = await call('eth_blockNumber');
+        clearTimeout(timer);
+        lines.push(`${displayRpcUrl(url)}  OK chain ${parseInt(chain, 16)} block ${parseInt(block, 16).toLocaleString('en-US')} ${Date.now() - started}ms`);
+      } catch (e) { lines.push(`${displayRpcUrl(url)}  FAIL ${e.name === 'AbortError' ? 'timeout 4s' : e.message}`); }
+    }
+    lines.push('', 'Built-in public fallbacks are also tried automatically in LIVE mode.');
+    s.info = lines; s.deck = 'info'; draw();
+  }
+
   async function submitForm() {
     const v = Object.fromEntries(s.form.fields.map((f) => [f.key, f.value.trim()]));
     if (v.recipient) v.recipient = resolveRecipient(v.recipient);
@@ -1048,13 +1091,46 @@ export async function runTui({ adapterName = 'local' } = {}) {
         if (!Number.isFinite(mins) || mins < 0 || mins > 120) return fail('auto-lock must be 0-120 minutes');
         s.autoLockMin = mins;
       }
+      const theme = (v.theme || s.theme).toLowerCase();
+      if (!['phosphor', 'amber', 'magenta', 'cyan'].includes(theme)) return fail('theme must be phosphor, amber, magenta, or cyan');
+      const refreshSec = v.refresh === '' || v.refresh === undefined ? s.refreshSec : Number(v.refresh);
+      if (!Number.isFinite(refreshSec) || refreshSec < 0 || refreshSec > 300 || (refreshSec > 0 && refreshSec < 5)) {
+        return fail('refresh must be 0 (off) or 5-300 seconds');
+      }
+      const settingAction = (v.action || 'apply').toLowerCase();
+      if (!['apply', 'rpc-test', 'export', 'import', 'lock'].includes(settingAction)) {
+        return fail('settings action must be apply, rpc-test, export, import, or lock');
+      }
+      s.theme = setTheme(theme); s.refreshSec = refreshSec; s.lastRefreshAt = Date.now();
+      if (settingAction === 'lock') { persist(); return lockVault(); }
+      if (settingAction === 'rpc-test') { s.rpcUrls = rpcList; s.rpcUrl = rpcList[0]; persist(); return testRpcEndpoints(rpcList); }
+      if (settingAction === 'export') {
+        s.rpcUrls = rpcList; s.rpcUrl = rpcList[0]; persist();
+        const json = exportSettings({ theme: s.theme, refreshSec: s.refreshSec,
+          autoLockMin: s.autoLockMin, adapter: currentAdapter, rpcUrls: s.rpcUrls });
+        copyText(json);
+        s.info = ['SETTINGS EXPORT', '', 'Copied to clipboard (OSC 52). No seed, passphrase, or key inside:', '',
+          ...wrapText(json, 72), '', 'Import: Settings -> Action=import, paste JSON in Import JSON.'];
+        s.deck = 'info'; return draw();
+      }
+      if (settingAction === 'import') {
+        let cfg;
+        try { cfg = importSettings(v.importJson); } catch (e) { return fail(`import failed: ${e.message}`); }
+        s.theme = setTheme(cfg.theme); s.refreshSec = cfg.refreshSec; s.autoLockMin = cfg.autoLockMin;
+        if (cfg.rpcUrls.length) { s.rpcUrls = cfg.rpcUrls; s.rpcUrl = cfg.rpcUrls[0]; }
+        persist();
+        s.info = ['SETTINGS IMPORTED', '', `theme       ${s.theme}`, `refresh     ${s.refreshSec}s`,
+          `auto-lock   ${s.autoLockMin} min`, `RPC         ${displayRpcUrl(s.rpcUrl)}`, '',
+          'Adapter is not auto-switched on import; set Adapter + apply to change mode.'];
+        s.deck = 'info'; return draw();
+      }
       const wantRaw = (v.adapter || '').trim();
       const want = wantRaw ? normalizeAdapterName(wantRaw) : null;
       if (wantRaw && !want) {
         return fail('adapter must be zama/live (LIVE) or local/simulation/sim');
       }
       const rpcChanged = rpcList.join(',') !== s.rpcUrls.join(',');
-      s.rpcUrls = rpcList;
+      s.rpcUrls = rpcList; persist();
       s.rpcUrl = rpcList[0];
       s.error = '';
       // Normalize the field display to the canonical adapter name.
@@ -1066,7 +1142,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
         `RPC       ${displayRpcUrl(s.rpcUrl)}`,
         ...(rpcList.length > 1 ? [`fallbacks ${rpcList.slice(1).map(displayRpcUrl).join(', ')}`] : []),
         '          built-in public RPC fallbacks are tried automatically',
-        `relayer   ${ZAMA_BSC_TESTNET.relayerUrl}`, `adapter   ${s.adapterLabel}`, '',
+        `relayer   ${ZAMA_BSC_TESTNET.relayerUrl}`, `adapter   ${s.adapterLabel}`,
+        `theme     ${s.theme}`, `refresh   ${s.refreshSec ? s.refreshSec + 's' : 'off'}`, `auto-lock ${s.autoLockMin} min`, '',
         currentAdapter === 'zama'
           ? 'RPC provider sees IP + addresses; amounts stay encrypted.'
           : 'Local simulation: no network calls. Type live (or zama) in Adapter to go LIVE.'];
@@ -1085,10 +1162,73 @@ export async function runTui({ adapterName = 'local' } = {}) {
     }
     if (action === 'leak') {
       if (!Number.isFinite(amount) || amount <= 0) return fail('amount must be a positive number');
+      if (v.recipient && !ADDRESS_RE.test(v.recipient)) return fail('recipient must be 0x + 40 hex characters or a book name');
+      const minutes = v.minutes === '' || v.minutes === undefined ? undefined : Number(v.minutes);
+      if (minutes !== undefined && (!Number.isFinite(minutes) || minutes < 0)) return fail('minutes since wrap must be 0 or more');
       const lastWrap = [...(s.adapter.history || [])].reverse().find((h) => h.type === 'wrap');
-      const r = leakCheck({ amount, lastWrapAmount: lastWrap?.amount, publicRpc: true });
-      s.info = [`LEAK-CHECK ${r.level.toUpperCase()} (${r.score}/100)`, '',
-        ...r.warnings.map((w) => `! ${w}`)];
+      const r = leakCheck({ amount, lastWrapAmount: lastWrap?.amount, minutesSinceWrap: minutes,
+        publicRpc: !/^y/i.test(v.privateRpc || ''),
+        recipientReused: !!v.recipient && (s.adapter.history || []).some((h) => (h.recipient || '').toLowerCase() === v.recipient.toLowerCase()) });
+      s.form = { action: 'leak-result', focus: 0, title: `LEAK-CHECK ${r.level.toUpperCase()} (${r.score}/100) — choose action`, fields: [
+        { key: 'action', label: 'Action', value: 'send', placeholder: 'send | edit | back' },
+        { key: 'amount', label: 'Amount', value: String(amount) },
+        { key: 'recipient', label: 'Recipient', value: v.recipient || '', placeholder: '0x recipient address' },
+        { key: 'warnings', label: 'Warnings', value: r.warnings.join(' | ') }] };
+      s.error = ''; s.deck = 'form'; return draw();
+    }
+    if (action === 'leak-result') {
+      const act = (v.action || '').toLowerCase();
+      if (act.startsWith('b')) { s.deck = 'balances'; return draw(); }
+      if (act.startsWith('e')) { startForm('leak'); s.form.fields[0].value = v.amount || ''; s.form.fields[1].value = v.recipient || ''; return draw(); }
+      if (!act.startsWith('s')) return fail('action must be send, edit, or back');
+      startForm('send'); s.form.fields[0].value = v.recipient || ''; s.form.fields[1].value = v.amount || '';
+      s.form.focus = v.recipient ? 2 : 0; return draw();
+    }
+    if (action === 'policy') {
+      const capPerTx = Number(v.capPerTx), dailyCap = Number(v.dailyCap), auditAbove = Number(v.auditAbove);
+      if (![capPerTx, dailyCap, auditAbove].every((n) => Number.isFinite(n) && n >= 0)) return fail('caps must be non-negative numbers');
+      const allowlist = (v.allowlist || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (allowlist.some((a) => !ADDRESS_RE.test(a))) return fail('allowlist entries must be 0x + 40 hex characters');
+      Object.assign(policy, { capPerTx, dailyCap, requireAuditAbove: auditAbove, allowlist });
+      const act = (v.action || 'apply').toLowerCase();
+      if (act.startsWith('r')) {
+        try { const r = await s.adapter.guardRemaining();
+          s.info = ['GUARD REMAINING', '', `guard         ${r.guard}`, `remaining     ${r.remainingToday ?? 'not set'}`,
+            currentAdapter === 'zama' ? 'Decrypted by owner from encrypted on-chain budget.' : 'SIMULATED — local adapter, no tx hash.'];
+        } catch (e) { s.info = [paint(C.red, 'GUARD REMAINING FAILED'), '', ...friendlyError(e, { context: 'guard remaining' }).lines]; }
+        s.deck = 'info'; return draw();
+      }
+      if (act === 'cap' || act === 'budget') {
+        s.review = { action: act === 'cap' ? 'guard-cap' : 'guard-budget', amount: act === 'cap' ? capPerTx : dailyCap,
+          recipient: undefined, adapterLabel: s.adapterLabel, verdict: null, leak: null, note: '' };
+        s.deck = 'review'; return draw();
+      }
+      if (act.startsWith('t')) {
+        const testAmount = Number(v.testAmount);
+        if (!ADDRESS_RE.test(v.testRecipient || '')) return fail('test recipient must be 0x + 40 hex characters or a book name');
+        if (!Number.isFinite(testAmount) || testAmount <= 0) return fail('test amount must be a positive number');
+        const verdict = evaluateSpend({ amount: testAmount, recipient: v.testRecipient, policy,
+          spentToday: spentOnDay(s.adapter.history || [], new Date().toISOString().slice(0, 10)),
+          hasAuditorDisclosure: /^y/i.test(v.auditor || '') });
+        const lastWrap = [...(s.adapter.history || [])].reverse().find((h) => h.type === 'wrap');
+        const leak = leakCheck({ amount: testAmount, lastWrapAmount: lastWrap?.amount, publicRpc: true,
+          recipientReused: (s.adapter.history || []).some((h) => (h.recipient || '').toLowerCase() === v.testRecipient.toLowerCase()) });
+        s.info = [`SPEND GUARD TEST — ${verdict.allowed ? 'ALLOWED' : 'REJECTED'}`, '',
+          `amount        ${testAmount}`, `recipient     ${v.testRecipient}`,
+          `per-tx/daily  ${policy.capPerTx} / ${policy.dailyCap}`, `audit above   ${policy.requireAuditAbove}`,
+          `allowlist     ${policy.allowlist.length ? policy.allowlist.join(', ') : '(any recipient)'}`,
+          ...(verdict.reasons.length ? ['', ...verdict.reasons.map((x) => `! ${x}`)] : ['', 'No policy reason blocks this send.']),
+          '', `LEAK-CHECK ${leak.level.toUpperCase()} (${leak.score}/100)`, ...leak.warnings.map((w) => `! ${w}`),
+          '', 'Nothing was sent. Esc back, Spend guard again to edit/test, or Send sealed to execute.'];
+        s.deck = 'info'; return draw();
+      }
+      if (!act.startsWith('a')) return fail('action must be apply, test, cap, budget, or remaining');
+      s.info = ['SPEND GUARD APPLIED (local pre-broadcast)', '', `per-tx cap      ${policy.capPerTx}`,
+        `daily cap       ${policy.dailyCap}`, `audit above     ${policy.requireAuditAbove}`,
+        `allowlist       ${policy.allowlist.length ? policy.allowlist.join(', ') : '(any recipient)'}`,
+        '', 'Evaluated BEFORE any confidential transfer is constructed.',
+        'Use Action=cap or budget in Spend guard to push encrypted cap/budget on-chain via seal-check review.',
+        `GuardV2 enforced ${addrLink('0xabddf16203a39311ec209d54d23e1e2b2d856b5e', '0xabddf1…856b5e')} · policy ${addrLink('0x5f22476882b038e434a43fe44c7a75366ca3a863', '0x5f2247…a863')}`];
       s.deck = 'info'; return draw();
     }
     if (action === 'auditor') {
@@ -1454,17 +1594,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (key === '\r') {
         if (s.form.focus < s.form.fields.length - 1) s.form.focus += 1;
         else return submitForm();
-      } else f.value = editText(f.value, key, 200);
+      } else f.value = editText(f.value, key, ['importJson', 'rpc'].includes(f.key) ? 1200 : 200);
       return draw();
-    }
-    if (s.deck === 'wallets') {
-      const lines = [paint(C.bold, 'SWITCH WALLET'), ''];
-      existing.forEach((w, i) => {
-        const line = pad(`${w.name}  ${w.address || ''}${w.name === s.walletName ? '  (active)' : ''}`, inner);
-        lines.push(i === s.unlockIndex ? paint(C.selBg, line) : trunc(line, inner));
-      });
-      lines.push('', paint(C.dim, '↑↓ select · Enter unlock selected · Esc back'));
-      return lines;
     }
     if (s.deck === 'agent') {
       if (esc) { s.deck = 'palette'; s.error = ''; }
@@ -1501,15 +1632,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         // (paletteCols for the current deck width; compact = group rows).
         // Left/right within the visual row (wrap), up/down between rows
         // keeping the column (clamped, wrap at ends).
-        const deckW = (out.columns || 80) >= 100 ? (out.columns - 1) - 28 - 3 : (out.columns || 80) - 1;
-        const cols = (out.rows || 24) < 30 ? 4 : paletteCols(Math.max(30, deckW - 4));
-        const rows = []; let base = 0;
-        for (const g of PALETTE_GROUPS) {
-          for (let i = 0; i < g.actions.length; i += cols) {
-            rows.push(g.actions.slice(i, i + cols).map((_, j) => base + i + j));
-          }
-          base += g.actions.length;
-        }
+        const rows = paletteRows(deckInnerWidth(out.columns || 80), (out.rows || 24) < 30);
         let row = rows.findIndex((r) => r.includes(s.paletteSel));
         let col = rows[row].indexOf(s.paletteSel);
         if (key === '\x1b[C') col = (col + 1) % rows[row].length;

@@ -14,6 +14,23 @@ export const C = {
   inputBg: '\x1b[48;5;236m\x1b[38;5;214m',
 };
 const paint = (color, s) => `${color}${s}${C.reset}`;
+export const THEMES = {
+  phosphor: { green: '84', sel: '84' },
+  amber: { green: '214', sel: '214' },
+  magenta: { green: '170', sel: '170' },
+  cyan: { green: '45', sel: '45' },
+};
+export function setTheme(name = 'phosphor') {
+  const theme = THEMES[name] || THEMES.phosphor;
+  C.green = `\x1b[38;5;${theme.green}m`;
+  C.cyan = C.green; C.blue = C.green;
+  C.selBg = `\x1b[48;5;${theme.sel}m\x1b[38;5;16m`;
+  C.greenBg = C.selBg;
+  return THEMES[name] ? name : 'phosphor';
+}
+/** Deck inner width exactly as renderMain paints it (rail 26 + gaps). */
+export const deckInnerWidth = (width = 120) => Math.max(30,
+  (width >= 100 ? (width - 1) - 26 - 3 : width - 1) - 4);
 export const stripAnsi = (s) => String(s)
   .replace(/\x1b\]8;;[^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
   .replace(/\x1b\[[0-9;]*m/g, '');
@@ -361,6 +378,31 @@ export const PALETTE_FLAT = PALETTE_GROUPS.flatMap((g) => g.actions.map((a) => (
 
 /** Palette grid columns for a deck inner width (labels/subs fit whole). */
 export const paletteCols = (inner) => (inner >= 70 ? 4 : inner >= 34 ? 2 : 1);
+
+/** Visual palette rows (flat indices) exactly as paletteLines paints them.
+ *  Navigation MUST use this — a second width formula drifts from render
+ *  and arrow-up lands on the wrong row (the reported bug). */
+export function paletteRows(inner, compact = false) {
+  const rows = []; let base = 0;
+  for (const g of PALETTE_GROUPS) {
+    if (compact) {
+      let row = []; let rowW = 0;
+      g.actions.forEach((a, i) => {
+        const cellW = Math.min(inner, a.label.length + 2);
+        if (row.length && rowW + 1 + cellW > inner) { rows.push(row); row = []; rowW = 0; }
+        row.push(base + i); rowW += (rowW ? 1 : 0) + cellW;
+      });
+      if (row.length) rows.push(row);
+    } else {
+      const cols = Math.min(paletteCols(inner), g.actions.length);
+      for (let i = 0; i < g.actions.length; i += cols) {
+        rows.push(g.actions.slice(i, i + cols).map((_, j) => base + i + j));
+      }
+    }
+    base += g.actions.length;
+  }
+  return rows;
+}
 
 /** Cipher-deck content for the command deck (grouped actions). */
 export function paletteLines(selected, inner, compact = false) {
