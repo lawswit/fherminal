@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-85%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -101,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 82 tests, deterministic, no network
+npm test          # 85 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
