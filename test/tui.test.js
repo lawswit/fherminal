@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   renderCreateWallet, renderModePicker, renderPassword, renderMain,
-  paletteLines, paletteRows, deckInnerWidth, setTheme, C, reviewLines, stripAnsi, PALETTE_FLAT, sparkline, guardMeter, ledgerStrip, shortcutLines, versionLine,
+  paletteLines, paletteRows, deckInnerWidth, setTheme, C, reviewLines, stripAnsi, PALETTE_FLAT, sparkline, guardMeter, ledgerStrip, shortcutLines, versionLine, VERSION_LABEL,
 } from '../src/tui/render.js';
 import { encryptSecret, decryptSecret, saveWallet, unlockWallet, listWallets } from '../src/tui/keystore.js';
 import { normalizeSettings, exportSettings, importSettings } from '../src/tui/state.js';
@@ -43,7 +43,7 @@ test('main screen has status line, rail, cipher deck, ledger trail', () => {
   }, 130, 40));
   for (const needle of ['FHErminal', 'chain 97', 'GUARD ARMED', 'balances', 'SEALED', 'OPEN',
     'command deck', 'Send sealed', 'Seal funds', 'ledger trail', '(trail is empty',
-    ': command deck', '10% Working', 'amount encrypted', 'visible on-chain', 'FHErminal v0.2.6']) {
+    ': command deck', '10% Working', 'amount encrypted', 'visible on-chain', `FHErminal ${VERSION_LABEL}`]) {
     assert.ok(frame.includes(needle), `missing ${needle}`);
   }
   assert.equal(PALETTE_FLAT.length, 15);
@@ -89,7 +89,7 @@ test('frames fit rows-1 x cols-1 at 80x24, 100x30, 120x40 (never scroll)', () =>
     progress: 100, status: 'Ready',
   };
   for (const [w, h] of [[80, 24], [100, 30], [120, 40]]) {
-    const inner = w >= 118 ? (w - 1) - 28 - 24 - 3 - 4 : w - 5;
+    const inner = deckInnerWidth(w);
     const frames = {
       create: renderCreateWallet({ mode: 'new', name: 'v', focus: 3, status: 'ok', tick: 1 }, w, h),
       mode: renderModePicker({ modeIndex: 0, tick: 1 }, w, h),
@@ -336,7 +336,7 @@ steps = [
   D+D+D+E, b'password123\\r', b'password123\\r', E,          # create -> seed -> main
   b':', D+E, b'100\\r', E, ESC,                        # palette -> seal funds 100 -> info -> balances
   b':', U+b'\x1b[C'+E, b'0x3333333333333333333333333333333333333333\\r', b'view\\r', ESC,  # auditor form (empty defaults) -> view (stranger)
-  b':', D+D+E, b'a', b'bob\\r', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
+  b':', b'\\x1b[H'+D+D+D+b'\\x1b[C'+E, b'a', b'bob\\r', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
   b'l', b'wrong-password\\r', b'password123\\r',              # lock, wrong pw, unlock
   b'l', b'\\x0e', D+E, b'vault2\\r', D+D+E, b'password123\\r', b'password123\\r', E,  # Ctrl+N second vault
   b'l', b'\\t', b'password123\\r',                           # lock, Tab switch vault, unlock
@@ -716,9 +716,10 @@ def drain(quiet=0.35, timeout=6.0):
 drain(0.6)
 R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; U=b'\\x1b[A'; E=b'\\r'; ESC=b'\\x1b'
 for keys in [b'old-password-1\\r', b'x', b':',
-             R,          # Send sealed -> Auditor (visual row)
-             D,          # down visual row -> Leak-check
-             L,          # left -> Spend guard
+             D,          # Send sealed -> Seal funds (next visual row, same col)
+             R,          # right -> Unseal funds
+             U,          # up -> Auditor
+             R,          # right -> Spend guard
              E, ESC,     # Enter opens guard info, Esc back
              b':', E, ESC+ESC, b'q', b'y']:
     os.write(fd, keys); drain()
@@ -745,7 +746,7 @@ test('palette labels/subs whole at deck widths, rail unclipped 100/120, contrast
     assert.ok(!palette.includes('…'), `inner ${inner} palette truncated: ${palette}`);
   }
   for (const [w, h] of [[100, 30], [120, 40], [80, 24]]) {
-    const inner = w >= 118 ? (w - 1) - 28 - 24 - 3 - 4 : w - 5;
+    const inner = deckInnerWidth(w);
     const frame = stripAnsi(renderMain({
       name: 'test123-restored', address: '0xdcc2680deE7239F2e00F7c3CB0394961aAF772DD',
       gas: '— local', adapterLabel: 'LOCAL SIMULATION',
@@ -832,7 +833,7 @@ test('money grouping, ASCII mini logo gutter, wallet one line', async () => {
     activity: [{ type: 'mint', amount: 1000000, status: 'success', id: '0xabc' }],
     adapterLabel: 'ZAMA BSC TESTNET LIVE', gas: '0.100 / 0.200 gwei', tbnb: '0.0197 tBNB',
   }, 130, 40));
-  assert.match(frame, /wallet 1/);
+  assert.match(frame, /vault 1/);
   assert.match(frame, /\$1\.01M/);
   assert.match(frame, /mint\s+1000000\s+success/);
   assert.ok(frame.split('\n').some((l) => l.startsWith('  ####')));
@@ -991,7 +992,7 @@ test('sparkline, guard meter, ledger strip, shortcuts, version footer', () => {
   assert.match(stripAnsi(guardMeter(500, 1000)), /50%/);
   assert.match(stripAnsi(ledgerStrip([{ type: 'send', amount: 5, status: 'ok', id: 'local-1' }], 0, 80).join('\n')), /ledger trail/);
   assert.match(stripAnsi(shortcutLines(80).join('\n')), /SHORTCUTS/);
-  assert.match(stripAnsi(versionLine(80, 0)), /FHErminal v0\.2\.6/);
+  assert.ok(stripAnsi(versionLine(80, 0)).includes(`FHErminal ${VERSION_LABEL}`));
   const frame = stripAnsi(renderMain({ name: 'w', address: '0x' + '1'.repeat(40), balances: { confidential: 5, public: 9 }, deckLines: ['x'], activity: [{ type: 'send', amount: 5, status: 'ok', id: 'local-1' }], balanceHistory: [1, 5], guardUsed: 250, guardCap: 1000, toast: '✓ send OK', progress: 100, status: 'Ready' }, 120, 40));
   assert.match(frame, /ledger trail/); assert.match(frame, /guard/); assert.match(frame, /send OK/);
   assert.ok(frame.split('\n').length <= 39);

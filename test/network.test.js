@@ -201,7 +201,7 @@ steps = [
   E,                     # open Settings form
   b'LIVE' + E,           # Adapter field: synonym from the screenshot
   b'\\x15' + rpcs + E,   # RPC field: clear, dead endpoint first, mock second
-  E,                     # auto-lock field: submit
+  b'\\x1b[F' + E,        # End -> last settings field, Enter submits (theme/refresh/autolock/action keep defaults)
 ]
 for keys in steps:
     os.write(fd, keys); drain(0.35, 3.0)

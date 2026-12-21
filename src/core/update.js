@@ -10,7 +10,7 @@ import { join, basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-export const CURRENT_VERSION = '0.2.6';
+export const CURRENT_VERSION = '0.2.7';
 export const RELEASE_API = 'https://api.github.com/repos/lawswit/fherminal/releases/latest';
 
 export function parseVersion(v) {

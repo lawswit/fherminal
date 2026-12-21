@@ -472,7 +472,7 @@ export function reviewLines(r, inner) {
   return lines;
 }
 
-export const VERSION_LABEL = 'v0.2.6';
+export const VERSION_LABEL = 'v0.2.7';
 export function progressBar(pct, w = 24, tick = 0) {
   const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * w);
   const cells = Array.from({ length: w }, (_, i) => {
@@ -580,7 +580,7 @@ export function renderMain(s, width = 120, height = 36) {
   const rail = height >= 30 ? [
     ...(height >= 36 ? LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)) : []),
     ...card('wallet', [
-      paint(C.gray, 'wallet ') + paint(C.white, trunc(s.name || 'vault', railW - 11)),
+      paint(C.gray, 'vault ') + paint(C.white, trunc(s.name || 'vault', railW - 10)),
       paint(C.amber, shortAddr(s.address)) + ' ' + paint(C.greenBg, ' copy '),
       trunc(paint(C.magenta, pad('sealed', 8) + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)), railW - 4),
     ], C.amber),
