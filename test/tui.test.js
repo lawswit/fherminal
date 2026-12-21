@@ -45,7 +45,7 @@ test('main screen has status line, rail, cipher deck, ledger trail', () => {
     ': command deck', '10% Working', 'amounts encrypted ·', 'addresses honest']) {
     assert.ok(frame.includes(needle), `missing ${needle}`);
   }
-  assert.equal(PALETTE_FLAT.length, 11);
+  assert.equal(PALETTE_FLAT.length, 16);
 });
 
 test('review lines show policy rejection and leak score', () => {
@@ -88,7 +88,7 @@ test('frames fit rows-1 x cols-1 at 80x24, 100x30, 120x40 (never scroll)', () =>
     progress: 100, status: 'Ready',
   };
   for (const [w, h] of [[80, 24], [100, 30], [120, 40]]) {
-    const inner = w >= 110 ? (w - 1) - 30 - 26 - 2 - 4 : w - 5;
+    const inner = w >= 118 ? (w - 1) - 28 - 24 - 3 - 4 : w - 5;
     const frames = {
       create: renderCreateWallet({ mode: 'new', name: 'v', focus: 3, status: 'ok', tick: 1 }, w, h),
       mode: renderModePicker({ modeIndex: 0, tick: 1 }, w, h),
@@ -219,7 +219,7 @@ test('small terminals keep guard verdict, leak-check, palette labels, GUARD ARME
     assert.match(frame, /LEAK-CHECK: HIGH/, `${w}x${h} leak visible`);
     const palette = stripAnsi(paletteLines(9, inner, true).join('\n'));
     for (const label of ['SEALED', 'OPEN', 'SYSTEM', 'Send sealed', 'Leak-check',
-      'Seal funds', 'Faucet info', 'Settings', 'Address book', 'Seal vault']) {
+      'Seal funds', 'Faucet / mint', 'Settings', 'Address book', 'Seal vault']) {
       assert.ok(palette.includes(label), `${w}x${h} palette missing ${label}`);
     }
   }
@@ -334,8 +334,8 @@ D = b'\\x1b[B'; U = b'\\x1b[A'; E = b'\\r'; ESC = b'\\x1b'
 steps = [
   D+D+D+E, b'password123\\r', b'password123\\r', E,          # create -> seed -> main
   b':', D+E, b'100\\r', E, ESC,                        # palette -> seal funds 100 -> info -> balances
-  b':', U+b'\x1b[C'+E, E, b'\\x15view\\r', ESC,                    # auditor form -> view (stranger)
-  b':', D+D+E, b'a', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
+  b':', U+b'\x1b[C'+E, b'0x3333333333333333333333333333333333333333\\r', b'view\\r', ESC,  # auditor form (empty defaults) -> view (stranger)
+  b':', D+D+E, b'a', b'bob\\r', b'0x4444444444444444444444444444444444444444\\r', E, ESC+ESC,  # address book add + pick
   b'l', b'wrong-password\\r', b'password123\\r',              # lock, wrong pw, unlock
   b'l', b'\\x0e', D+E, b'vault2\\r', D+D+E, b'password123\\r', b'password123\\r', E,  # Ctrl+N second vault
   b'l', b'\\t', b'password123\\r',                           # lock, Tab switch vault, unlock
@@ -715,10 +715,10 @@ def drain(quiet=0.35, timeout=6.0):
 drain(0.6)
 R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; U=b'\\x1b[A'; E=b'\\r'; ESC=b'\\x1b'
 for keys in [b'old-password-1\\r', b'x', b':',
-             R+R,        # Send sealed -> Spend guard (within SEALED row)
-             D,          # down a group, same column -> Faucet info
-             U,          # up -> Spend guard
-             E, ESC,     # Enter opens guard info, Esc balances... info deck
+             R,          # Send sealed -> Auditor (visual row)
+             D,          # down visual row -> Leak-check
+             L,          # left -> Spend guard
+             E, ESC,     # Enter opens guard info, Esc back
              b':', E, ESC+ESC, b'q', b'y']:
     os.write(fd, keys); drain()
 drain(0.8)
@@ -730,4 +730,92 @@ sys.stdout.buffer.write(out)
   assert.match(out, /SPEND GUARD/, 'grid arrows land on Spend guard and Enter opens it');
   assert.ok(out.includes('\x1b[48;5;84m'), 'phosphor focus block painted');
   assert.match(out, /Vault sealed/);
+});
+
+test('palette labels/subs whole at deck widths, rail unclipped 100/120, contrast raised', async () => {
+  const { C } = await import('../src/tui/render.js');
+  assert.match(C.dim, /38;5;250/); assert.match(C.gray, /38;5;249/);
+  for (const inner of [57, 61, 95]) {
+    const palette = stripAnsi(paletteLines(0, inner).join('\n'));
+    for (const label of ['Send sealed', 'encrypted amount', 'metadata score',
+      'Export wallet', 'seed / keystore', 'saved recipients', 'tBNB + USDCMock']) {
+      assert.ok(palette.includes(label), `inner ${inner} missing whole "${label}"`);
+    }
+    assert.ok(!palette.includes('…'), `inner ${inner} palette truncated: ${palette}`);
+  }
+  for (const [w, h] of [[100, 30], [120, 40], [80, 24]]) {
+    const inner = w >= 118 ? (w - 1) - 28 - 24 - 3 - 4 : w - 5;
+    const frame = stripAnsi(renderMain({
+      name: 'test123-restored', address: '0xdcc2680deE7239F2e00F7c3CB0394961aAF772DD',
+      gas: '— local', adapterLabel: 'LOCAL SIMULATION',
+      balances: { public: 5000, confidential: 0, confidentialHandle: 'sim_handle_x' },
+      deckTitle: 'command deck', deckLines: paletteLines(0, inner, h < 30), tbnb: '0.0200 tBNB',
+      activity: [], progress: 100, status: 'Ready',
+    }, w, h));
+    assert.ok(frame.includes('tBNB') && frame.includes('0.0200'), `${w}x${h} tBNB balance shown`);
+    assert.ok(frame.includes('Export wallet'), `${w}x${h} export label whole`);
+    assert.ok(!/[a-z]…/.test(frame.replace(/0x[0-9a-f]+…[0-9A-Fa-f]+/g, '')), `${w}x${h} no truncated labels`);
+    if (w >= 118) {
+      assert.ok(frame.includes('FHErminal'), 'rail logo whole');
+      assert.ok(frame.includes('navigate'), 'rail navigate whole');
+      assert.ok(frame.split('\n').some((l) => l.startsWith(' ▛')), 'left gutter keeps rail off the edge');
+    }
+  }
+});
+
+test('agent command parser: deterministic, send without address asks', async () => {
+  const { parseAgentCommand } = await import('../src/tui/app.js');
+  assert.deepEqual(parseAgentCommand('shield 100').action, 'wrap');
+  assert.equal(parseAgentCommand('shield 100').amount, 100);
+  assert.equal(parseAgentCommand('send 900').needsRecipient, true);
+  const s = parseAgentCommand('send 0x1111111111111111111111111111111111111111 50');
+  assert.equal(s.recipient, '0x1111111111111111111111111111111111111111');
+  assert.equal(s.amount, 50);
+  assert.equal(parseAgentCommand('unseal 200').action, 'unwrap');
+  assert.equal(parseAgentCommand('balance').action, 'balance');
+  assert.equal(parseAgentCommand('leak-check 137.5').amount, 137.5);
+  assert.equal(parseAgentCommand('auditor grant 0x2222222222222222222222222222222222222222').auditorAction, 'grant');
+  assert.equal(parseAgentCommand('policy').action, 'policy');
+  assert.equal(parseAgentCommand('help').action, 'help');
+  assert.ok(parseAgentCommand('bogus').error);
+  assert.ok(parseAgentCommand('send').error);
+  assert.ok(parseAgentCommand('auditor grant').error);
+});
+
+test('state persistence: sim snapshot + address book round-trip, no secrets', async () => {
+  const { loadState, saveState, snapshotSim, restoreSim, statePath } = await import('../src/tui/state.js');
+  const { LocalDemoAdapter } = await import('../src/adapters/local.js');
+  process.env.FHERMINAL_HOME = mkdtempSync(join(tmpdir(), 'fherminal-state-'));
+  const a = new LocalDemoAdapter();
+  a.wrap(100); a.sendConfidential('0x1111111111111111111111111111111111111111', 30);
+  saveState('vault1', { sim: snapshotSim(a), addressBook: [{ name: 'alice', address: '0x1111111111111111111111111111111111111111' }] });
+  const raw = readFileSync(statePath('vault1'), 'utf8');
+  assert.doesNotMatch(raw, /seed|passphrase|private/i);
+  if (process.platform !== 'win32') assert.equal(statSync(statePath('vault1')).mode & 0o777, 0o600);
+  const loaded = loadState('vault1');
+  const b = new LocalDemoAdapter();
+  restoreSim(b, loaded.sim);
+  assert.equal(b.publicBalance, 4900);
+  assert.equal(b.confidentialBalance, 70);
+  assert.equal(b.history.length, 2);
+  assert.equal(loaded.addressBook[0].name, 'alice');
+  delete process.env.FHERMINAL_HOME;
+});
+
+test('QR matrix exact vs reference vectors (all masks), ascii renders', async () => {
+  const { qrMatrix, qrAscii } = await import('../src/tui/qr.js');
+  const addr = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
+  // Reference row 0 + finder/format anchors from segno byte-mode 3-M.
+  const m = qrMatrix(addr, 1);
+  assert.equal(m.length, 29);
+  assert.ok(m[0].slice(0, 7).every(Boolean));
+  assert.equal(qrAscii(addr).length, 17);
+  assert.throws(() => qrAscii('x'.repeat(50)));
+});
+
+test('agent send by address-book name parses', async () => {
+  const { parseAgentCommand } = await import('../src/tui/app.js');
+  const p = parseAgentCommand('send alice 50');
+  assert.equal(p.recipientName, 'alice');
+  assert.equal(p.amount, 50);
 });

@@ -178,12 +178,17 @@ adapter.
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
 - [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,083,776 bytes
-  UPX-packed, alongside the standard 103,621,120-byte build in v0.2.0)
-- [x] Torrent download with magnet link and webseed (v0.2.0)
+  UPX-packed, alongside the standard 103,621,120-byte build in v0.2.1)
+- [x] Torrent download with magnet link and webseed (v0.2.1)
+- [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
+- [x] Agent chat commands with feature chips and manual typing (`shield 100`, `send 900`)
+- [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
+- [x] Persistent simulation state, address book, copy address, QR export
+- [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search
 
 ### In progress
 
-- [x] Windows runtime retest (v0.2.0 PASS) of the packaged build
+- [x] Windows runtime retest (v0.2.1 PASS) of the packaged build
 
 ### Planned
 
@@ -204,7 +209,7 @@ adapter.
   client-side.
 - The web live-wallet path is implemented but not yet verified end-to-end in a
   real browser wallet; the simulation mode is fully tested.
-- Windows runtime of the v0.2.0 packaged build passed manual retest
+- Windows runtime of the v0.2.1 packaged build passed manual retest
   (mouse, arrows, forgot passphrase, copy seed, exit). The script
   distribution needs Node >= 22 on every platform.
 

@@ -13,13 +13,15 @@ import { DEFAULT_POLICY, evaluateSpend, spentOnDay } from '../core/policy.js';
 import { leakCheck } from '../core/leakcheck.js';
 import { ZAMA_BSC_TESTNET } from '../config.js';
 import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js';
+import { loadState, saveState, snapshotSim, restoreSim } from './state.js';
+import { qrAscii } from './qr.js';
+import { spawn } from 'node:child_process';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
-  renderMain, paletteLines, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
+  renderMain, paletteLines, paletteCols, txLink, addrLink, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
-const DEMO_AUDITOR = '0x2222222222222222222222222222222222222222';
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const ESC = '\x1b';
 
@@ -131,7 +133,66 @@ export function createInputParser() {
   };
 }
 
+/** Deterministic local agent-command parser (no LLM). Returns
+ *  {action, amount?, recipient?, auditorAction?, note} or {error}. */
+export function parseAgentCommand(text) {
+  const raw = String(text || '').trim();
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (!parts.length) return { error: 'type a command, e.g. shield 100 — or help' };
+  const cmd = parts[0].toLowerCase();
+  const addr = parts.find((x) => ADDRESS_RE.test(x));
+  const numTok = parts.slice(1).find((x) => /^\d+(\.\d+)?$/.test(x));
+  const amount = numTok === undefined ? null : Number(numTok);
+  const needAmount = (verb) => (amount === null || !(amount > 0)
+    ? { error: `${verb} needs a positive amount, e.g. ${verb} 100` } : null);
+  if (['shield', 'seal', 'wrap'].includes(cmd)) {
+    return needAmount(cmd) || { action: 'wrap', amount, note: `agent: seal ${amount} cUSDT (public -> confidential)` };
+  }
+  if (['unseal', 'unwrap'].includes(cmd)) {
+    return needAmount(cmd) || { action: 'unwrap', amount, note: `agent: unseal ${amount} cUSDT (confidential -> public)` };
+  }
+  if (cmd === 'send' || cmd === 'transfer') {
+    const bad = needAmount(cmd); if (bad) return bad;
+    if (!addr) {
+      const nameTok = parts.slice(1).find((x) => !/^\d+(\.\d+)?$/.test(x) && x.toLowerCase() !== 'to');
+      if (nameTok) return { action: 'send', amount, recipientName: nameTok, note: `agent: send ${amount} cUSDT to ${nameTok} (address book)` };
+      return { action: 'send', amount, needsRecipient: true, note: `agent: send ${amount} cUSDT — recipient address needed` };
+    }
+    return { action: 'send', amount, recipient: addr, note: `agent: send ${amount} cUSDT to ${addr}` };
+  }
+  if (['leak-check', 'leakcheck', 'leak'].includes(cmd)) {
+    return needAmount('leak-check') || { action: 'leak', amount, note: `agent: leak-check a planned send of ${amount}` };
+  }
+  if (cmd === 'auditor') {
+    const sub = (parts[1] || '').toLowerCase();
+    if (!['grant', 'view'].includes(sub)) return { error: 'auditor needs grant or view, e.g. auditor grant 0x…' };
+    if (!addr) return { error: `auditor ${sub} needs an address, e.g. auditor ${sub} 0x…` };
+    return { action: 'auditor', recipient: addr, auditorAction: sub, note: `agent: auditor ${sub} ${addr} (view-only, cannot spend)` };
+  }
+  if (['mint', 'faucet'].includes(cmd)) {
+    const amt = amount === null ? 100 : amount;
+    if (!(amt > 0)) return { error: 'faucet amount must be positive, e.g. faucet 100' };
+    return { action: 'mint', amount: amt, note: `agent: mint ${amt} USDCMock (live faucet, one click)` };
+  }
+  if (['balance', 'balances'].includes(cmd)) return { action: 'balance', note: 'agent: show balances' };
+  if (cmd === 'policy') return { action: 'policy', note: 'agent: show spend-guard policy' };
+  if (cmd === 'help') return { action: 'help', note: 'agent: command help' };
+  if (cmd === 'live') return { action: 'live', note: 'agent: switch to Zama LIVE (BSC testnet)' };
+  if (['simulation', 'local'].includes(cmd)) return { action: 'simulation', note: 'agent: switch to LOCAL SIMULATION' };
+  return { error: `unknown command "${cmd}" — try help` };
+}
+export const AGENT_EXAMPLES = [
+  'shield 100', 'send 0x… 50', 'send 900', 'unseal 200', 'balance',
+  'leak-check 137.5', 'auditor grant 0x…', 'mint 100', 'policy', 'live', 'simulation', 'help',
+];
+/** Chat chips = exactly the help examples (single source, never drift).
+ *  Chips with … fill the input for editing; complete chips run on Enter. */
+export const AGENT_CHIPS = AGENT_EXAMPLES.map((label) => ({
+  label, fill: label.replace('0x…', '0x'), complete: !label.includes('…'),
+}));
+
 export async function runTui({ adapterName = 'local' } = {}) {
+  let currentAdapter = adapterName === 'zama' ? 'zama' : 'local';
   const out = process.stdout;
   const policy = { ...DEFAULT_POLICY };
   let existing = listWallets();
@@ -146,11 +207,11 @@ export async function runTui({ adapterName = 'local' } = {}) {
     address: existing[0]?.address || '',
     adapter: new LocalDemoAdapter(),
     adapterLabel: adapterName === 'zama' ? 'ZAMA (unlock wallet first)' : 'LOCAL SIMULATION',
-    balances: null, gas: adapterName === 'zama' ? '— gwei' : '— local', sync: 'local', relayer: 'relayer ○',
+    balances: null, gas: adapterName === 'zama' ? '— gwei' : '— local', tbnb: adapterName === 'zama' ? '…' : 'simulation', sync: 'local', relayer: 'relayer ○',
     deck: 'balances', paletteSel: 0, form: null, review: null, info: [],
     activity: [], selectedActivity: 0, progress: 100, progressLabel: 'Ready',
     tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl,
-    addressBook: [DEMO_AUDITOR], addressBookSel: 0, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances',
+    addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances',
   };
 
   // Repaint in place, never scroll: alternate screen buffer, frame hard-fit
@@ -198,24 +259,37 @@ export async function runTui({ adapterName = 'local' } = {}) {
     if (s.deck === 'form' && s.form) {
       const lines = [paint(C.bold, s.form.title), ''];
       s.form.fields.forEach((f, i) => {
-        const val = f.value || paint(C.dim, f.placeholder || '');
+        const val = f.value || paint(C.placeholder, f.placeholder || '');
         lines.push(fieldLine(f.label, val, i === s.form.focus, inner));
       });
-      lines.push(...wrapText(paint(C.dim, 'type to edit · ↑↓/Tab field · ^U clear · Enter continue · Esc back'), inner));
+      const hints = {
+        send: 'Encrypted amount. Guard cap ' + policy.capPerTx + '/tx; over ' + policy.requireAuditAbove + ' set Auditor y. Seal funds first if confidential is low.',
+        wrap: 'Moves public USDCMock into your confidential (encrypted) balance.',
+        unwrap: 'Moves confidential balance back to public USDCMock.',
+        mint: 'Live faucet: mints testnet USDCMock to your wallet. Needs tBNB gas.',
+        auditor: 'Grant = view-only balance decrypt for that address. They cannot spend.',
+        leak: 'Scores metadata leakage for a planned send. Nothing moves.',
+        settings: 'Adapter: local = simulation, zama = LIVE BSC testnet. RPC is testnet only.',
+        'export-seed': 'Seed is shown once after passphrase confirmation. Never share it.',
+        'addressbook-add': 'Saved recipients only — adding an address sends nothing.',
+      };
+      if (hints[s.form.action]) lines.push(...wrapText(paint(C.dim, hints[s.form.action]), inner));
+      lines.push(...wrapText(paint(C.dim, 'type to edit · ↑↓/Tab field · ^U clear · Enter continue · Esc back · ? help'), inner));
       if (s.error) lines.push(...wrapText(paint(C.red, s.error), inner));
       return lines;
     }
     if (s.deck === 'addressbook') {
       const lines = [paint(C.bold, 'ADDRESS BOOK'), ''];
+      if (!s.addressBook.length) lines.push(paint(C.dim, '(empty — press a to add a recipient)'));
       const maxRows = Math.max(3, (out.rows || 24) - 12);
       let start = Math.max(0, Math.min(s.addressBookSel - Math.floor(maxRows / 2),
         Math.max(0, s.addressBook.length - maxRows)));
-      s.addressBook.slice(start, start + maxRows).forEach((a, i) => {
+      s.addressBook.slice(start, start + maxRows).forEach((e, i) => {
         const idx = start + i;
-        const line = pad(`${idx + 1}. ${a}`, inner);
+        const line = pad(`${idx + 1}. ${e.name ? e.name + '  ' : ''}${e.address}`, inner);
         lines.push(idx === s.addressBookSel ? paint(C.selBg, line) : trunc(line, inner));
       });
-      lines.push(...wrapText(paint(C.dim, '↑↓ select · Enter send to selected · a add · Esc back'), inner));
+      lines.push(...wrapText(paint(C.dim, '↑↓ select · Enter send to selected · a add · d delete · Esc back'), inner));
       return lines;
     }
     if (s.deck === 'exit') {
@@ -229,7 +303,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
     if (s.deck === 'export') {
       const btn = (id, label, bg) => paint(s.hover === id || ['export-seed', 'copy-address', 'export-back'][s.btnFocus % 3] === id ? C.selBg : bg, ` ${label} `);
       const lines = [paint(C.bold, 'EXPORT WALLET'), '',
-        `address   ${s.address || '—'}`,
+        `address   ${s.address ? addrLink(s.address) : '—'}`,
+        ...(s.address && (out.rows || 24) >= 34 ? ['', ...qrAscii(s.address).map((l) => paint(C.white, l)), paint(C.dim, 'scan to copy the address')] : []),
         ...wrapText(`keystore  ${s.walletFile || '(none — unlock a vault first)'}`, inner), ''];
       if (s.exportStage === 'seed' && s.exportSeed) {
         lines.push(paint(C.amber, 'SEED PHRASE — anyone with these words controls the vault:'),
@@ -244,6 +319,73 @@ export async function runTui({ adapterName = 'local' } = {}) {
       if (s.error) lines.push(paint(C.red, s.error));
       return lines;
     }
+    if (s.deck === 'wallets') {
+      const lines = [paint(C.bold, 'SWITCH WALLET'), ''];
+      existing.forEach((w, i) => {
+        const line = pad(`${w.name}  ${w.address || ''}${w.name === s.walletName ? '  (active)' : ''}`, inner);
+        lines.push(i === s.unlockIndex ? paint(C.selBg, line) : trunc(line, inner));
+      });
+      lines.push('', paint(C.dim, '↑↓ select · Enter unlock selected · Esc back'));
+      return lines;
+    }
+    if (s.deck === 'agent') {
+      const lines = [paint(C.bold, 'AGENT CHAT'), paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), ''];
+      const hist = (s.chat || []).slice(-6);
+      if (!hist.length) lines.push(paint(C.dim, 'agent: hi — try a chip below, or type e.g. shield 100'));
+      for (const m of hist) {
+        lines.push(...wrapText(m.who === 'you' ? paint(C.white, `you: ${m.text}`) : paint(C.green, `agent: ${m.text}`), inner));
+      }
+      lines.push('');
+      // Chips wrap into rows; selected chip is a phosphor block.
+      let row = ''; let rowW = 0;
+      AGENT_CHIPS.forEach((chip, i) => {
+        const label = `[ ${chip.label} ]`;
+        const cell = i === s.chipSel && s.chipFocus ? paint(C.selBg, label) : paint(C.amber, label);
+        if (row && rowW + 1 + label.length > inner) { lines.push(row); row = cell; rowW = label.length; }
+        else { row = row ? `${row} ${cell}` : cell; rowW += (rowW ? 1 : 0) + label.length; }
+      });
+      if (row) lines.push(row);
+      lines.push('', paint(C.amber, '> ') + (s.agentText || paint(C.placeholder, 'type a command…')) + '▌',
+        paint(C.dim, 'Enter send · Tab chips/input · ←→↑↓ pick chip · click chip · Esc back'));
+      return lines;
+    }
+    if (s.deck === 'help') {
+      const all = [
+        paint(C.bold, 'HOW FHERMINAL WORKS'), '',
+        paint(C.amber, 'LOCAL SIMULATION vs ZAMA LIVE'),
+        'Simulation: practice mode, no network, fake balances, nothing on-chain.',
+        'ZAMA LIVE: real BSC testnet (chain 97) transactions, amounts encrypted',
+        'with Zama FHE. Addresses and timing stay public — amounts do not.',
+        'Switch: : command deck -> LIVE on/off, or Settings -> Adapter = zama,',
+        'or agent command: live. The label only says LIVE after live balances read.',
+        '',
+        paint(C.amber, 'THE FLOW: SEAL -> SEND -> UNSEAL'),
+        '1. Faucet / mint (live) gets USDCMock. tBNB pays gas — watch the tBNB',
+        '   line in the rail; 0 tBNB means transactions cannot broadcast.',
+        '2. Seal funds moves public USDCMock into your confidential balance.',
+        '3. Send sealed pays someone with the amount encrypted.',
+        '4. Unseal funds moves confidential back to public.',
+        '',
+        paint(C.amber, 'GUARD, AUDIT, LEAK-CHECK'),
+        `Spend guard caps: per-tx ${policy.capPerTx}, daily ${policy.dailyCap}. Over the cap = rejected`,
+        'before anything is built. Sends over ' + policy.requireAuditAbove + ' need auditor disclosure (y).',
+        'Auditor grant = view-only decrypt of your balance; they cannot spend.',
+        'Leak-check scores metadata risk (timing, amount match, address reuse).',
+        '',
+        paint(C.amber, 'AGENT COMMANDS (a)'),
+        AGENT_EXAMPLES.join('  ·  '),
+        'Deterministic parser, same seal check + Enter confirmation.',
+        '',
+        paint(C.amber, 'FORGOT PASSPHRASE'),
+        'It cannot be reset. Restore the vault from your 12-word seed phrase',
+        '(unlock screen -> Forgot passphrase); the old vault file stays untouched.',
+        '',
+        paint(C.dim, '↑↓ scroll · Esc back · : command deck'),
+      ];
+      const maxRows = Math.max(5, (out.rows || 24) - 10);
+      const start = Math.min(s.helpScroll || 0, Math.max(0, all.length - maxRows));
+      return all.slice(start, start + maxRows).flatMap((l) => wrapText(l, inner));
+    }
     if (s.deck === 'info') {
       return [...s.info.flatMap((l) => (l ? wrapText(l, inner) : [''])),
         paint(C.dim, 'Esc back · : command deck')];
@@ -255,6 +397,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       `  public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : '—'}  (visible on-chain)`,
       '', `  adapter       ${s.adapterLabel}`,
       ...wrapText(`  policy        per-tx ${policy.capPerTx} · daily ${policy.dailyCap} · audit > ${policy.requireAuditAbove}`, inner),
+      ...(s.filterText !== null ? ['', paint(C.amber, 'filter ledger: ') + s.filterText + '▌'] : []),
+      ...(s.ledgerFilter ? [paint(C.dim, `ledger filter: "${s.ledgerFilter}" (/ to edit, Esc in filter clears)`)] : []),
       '', paint(C.amber, ': ' + 'command deck'.slice(0, 1 + ((s.tick || 0) % 12)) + '▌'),
       paint(C.dim, 'sealed actions, guard checks and leak-check before anything moves'),
       '', paint(C.green, '[GUARD ARMED]'), paint(C.dim, 'per-tx cap and auditor disclosure enforced pre-broadcast'),
@@ -262,18 +406,37 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   function mainState(w) {
-    const deckW = w >= 110 ? (w - 1) - 30 - 26 - 2 : w - 1; // match renderMain layout
-    const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check' };
+    const deckW = w >= 118 ? (w - 1) - 28 - 24 - 3 : w - 1; // match renderMain layout
+    const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check', agent: 'agent', help: 'help' };
     return {
       name: s.walletName, address: s.address,
       handle: s.balances?.confidentialHandle, network: 'BSC Testnet',
-      sync: s.sync, gas: s.gas, relayer: s.relayer, adapterLabel: s.adapterLabel,
+      sync: s.sync, gas: s.gas, tbnb: s.tbnb, relayer: s.relayer, adapterLabel: s.adapterLabel,
       balances: s.displayBalances || s.balances, deckTitle: titles[s.deck] || 'cipher deck',
       deckLines: deckLines(Math.max(30, deckW - 4)),
-      activity: s.activity, selectedActivity: s.selectedActivity,
+      activity: s.ledgerFilter
+        ? s.activity.filter((a) => `${a.type} ${a.status} ${a.recipient || ''} ${a.id}`.toLowerCase().includes(s.ledgerFilter.toLowerCase()))
+        : s.activity,
+      selectedActivity: s.selectedActivity,
+      lockIn: s.autoLockMin > 0 && s.screen === 'main'
+        ? `${Math.max(0, Math.ceil((s.autoLockMin * 60000 - (Date.now() - s.lastActivityAt)) / 1000))}s`
+        : '',
       progress: s.progress, status: s.progressLabel, tick: s.tick, hover: s.hover,
       btnFocusId: ['export-seed', 'copy-address', 'export-back'][s.btnFocus % 3],
     };
+  }
+
+  function persist() {
+    if (!s.walletName && !s.name) return;
+    saveState(s.walletName || s.name, {
+      sim: currentAdapter === 'local' ? snapshotSim(s.adapter) : (loadState(s.walletName || s.name)?.sim ?? null),
+      addressBook: s.addressBook,
+    });
+  }
+  function resolveRecipient(v) {
+    if (ADDRESS_RE.test(v || '')) return v;
+    const hit = s.addressBook.find((e) => e.name && e.name.toLowerCase() === String(v || '').toLowerCase());
+    return hit ? hit.address : v;
   }
 
   async function refresh() {
@@ -305,21 +468,30 @@ export async function runTui({ adapterName = 'local' } = {}) {
 
   async function fetchGas() {
     // Local simulation makes NO network calls (no IP/address leak to an RPC).
-    if (adapterName !== 'zama' || quitting) return;
+    if (currentAdapter !== 'zama' || quitting) return;
     gasAbort?.abort();
     gasAbort = new AbortController();
     const timer = setTimeout(() => gasAbort.abort(), 4000);
     try {
+      const calls = [{ jsonrpc: '2.0', id: 1, method: 'eth_gasPrice', params: [] }];
+      if (/^0x[0-9a-fA-F]{40}$/.test(s.address || '')) {
+        calls.push({ jsonrpc: '2.0', id: 2, method: 'eth_getBalance', params: [s.address, 'latest'] });
+      }
       const r = await fetch(s.rpcUrl, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_gasPrice', params: [] }),
+        body: JSON.stringify(calls),
         signal: gasAbort.signal,
       });
       const j = await r.json();
-      const gwei = Number(BigInt(j.result)) / 1e9;
+      const byId = Object.fromEntries((Array.isArray(j) ? j : [j]).map((x) => [x.id, x]));
+      const gwei = Number(BigInt(byId[1].result)) / 1e9;
       s.gas = `${gwei.toFixed(3)} / ${(gwei * 2).toFixed(3)} gwei`;
+      if (byId[2]?.result) {
+        const tbnb = Number(BigInt(byId[2].result)) / 1e18;
+        s.tbnb = `${tbnb.toFixed(4)} tBNB`;
+      }
       s.sync = 'live'; s.relayer = 'relayer ●';
-    } catch { if (!quitting) s.gas = 'RPC unreachable'; }
+    } catch { if (!quitting) { s.gas = 'RPC unreachable'; s.tbnb = 'RPC down'; } }
     finally { clearTimeout(timer); }
     if (!quitting && s.screen === 'main') draw();
   }
@@ -334,6 +506,66 @@ export async function runTui({ adapterName = 'local' } = {}) {
     s.name = w?.name || ''; s.address = w?.address || '';
   }
 
+  /** Switch LOCAL SIMULATION <-> ZAMA LIVE. LIVE label is set ONLY after
+   *  live balances actually read back; failure stays simulation + reason. */
+  async function switchAdapter(name) {
+    if (name === 'local') {
+      currentAdapter = 'local';
+      s.adapter = new LocalDemoAdapter();
+      s.adapterLabel = 'LOCAL SIMULATION';
+      s.gas = '— local'; s.tbnb = 'simulation'; s.sync = 'local';
+      s.info = ['LOCAL SIMULATION', '', 'No network calls. Balances and receipts are simulated.',
+        'Go LIVE anytime: : command deck -> LIVE on/off (Zama BSC testnet).'];
+      s.deck = 'info'; await refresh(); draw();
+      return true;
+    }
+    if (!s.liveKey) {
+      s.info = [paint(C.red, 'LIVE UNAVAILABLE'), '',
+        'Unlock a vault first — the live key is derived from your vault seed (memory only).'];
+      s.deck = 'info'; draw(); return false;
+    }
+    s.progress = 10; s.progressLabel = 'Connecting Zama'; draw();
+    const candidate = new ZamaAdapter({ privateKey: s.liveKey, loadEnv: false, rpcUrl: s.rpcUrl });
+    try {
+      const b = await candidate.balances(); // SDK load + RPC + decrypt path
+      currentAdapter = 'zama';
+      s.adapter = candidate;
+      s.adapterLabel = 'ZAMA BSC TESTNET LIVE';
+      s.balances = b; s.displayBalances = b;
+      if (b.address) s.address = b.address;
+      s.tbnb = '…';
+      s.info = [paint(C.green, 'ZAMA LIVE — BSC testnet (chain 97)'), '',
+        `wallet      ${s.address}`,
+        `public      $${typeof b.public === 'number' ? b.public.toFixed(2) : b.public} USDCMock`,
+        `confidential ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential}`,
+        '', 'Real testnet transactions from here: Faucet / mint, Seal funds,',
+        'Send sealed, Unseal funds. Amounts encrypted, addresses honest.'];
+      s.deck = 'info';
+      s.progress = 100; s.progressLabel = 'Ready';
+      await refresh(); fetchGas(); draw();
+      return true;
+    } catch (e) {
+      currentAdapter = 'local';
+      s.adapter = new LocalDemoAdapter();
+      s.adapterLabel = 'LOCAL SIMULATION';
+      s.gas = '— local'; s.tbnb = 'simulation';
+      const notInstalled = /NOT_INSTALLED|ERR_MODULE_NOT_FOUND|Cannot find (module|package)/.test(e.message);
+      s.info = [paint(C.red, 'LIVE NOT STARTED — still LOCAL SIMULATION'), '', e.message, '',
+        ...(notInstalled ? [
+          'One install step, in the folder containing FHErminal.exe (or fherminal.mjs):',
+          '',
+          '  npm install @zama-fhe/sdk@3.9.2 viem@2.58.14',
+          '',
+          'Then : command deck -> LIVE on/off again. FHErminal detects the SDK',
+          'automatically; no restart needed. Needs Node.js >= 22 for npm.',
+        ] : ['Check RPC / tBNB gas, then : command deck -> LIVE on/off to retry.'])];
+      s.deck = 'info';
+      s.progress = 100; s.progressLabel = 'Ready';
+      await refresh(); draw();
+      return false;
+    }
+  }
+
   async function enterMain(mnemonic) {
     s.screen = 'main'; s.deck = 'balances';
     s.password = ''; s.firstPassword = ''; s.seed = ''; s.mnemonic = ''; s.error = '';
@@ -341,14 +573,33 @@ export async function runTui({ adapterName = 'local' } = {}) {
       try {
         const { address, privateKey } = await derive(mnemonic);
         s.address = address;
-        if (adapterName === 'zama') {
-          s.adapter = new ZamaAdapter({ privateKey, loadEnv: false });
-          s.adapterLabel = 'ZAMA BSC TESTNET LIVE';
-        }
-      } catch { /* local simulation stays */ }
+        s.liveKey = privateKey; // memory only, wiped on lock; never logged
+      } catch { s.liveKey = null; }
     }
+    const saved = loadState(s.walletName || s.name);
+    if (saved) {
+      s.addressBook = saved.addressBook;
+      if (currentAdapter === 'local') restoreSim(s.adapter, saved.sim);
+    }
+    s.lastActivityAt = Date.now();
+    clearInterval(s.idleTimer);
+    s.idleTimer = setInterval(() => {
+      if (quitting || s.screen !== 'main') return;
+      if (s.autoLockMin > 0 && !s.busy && Date.now() - s.lastActivityAt >= s.autoLockMin * 60000) {
+        persist(); lockVault(); return;
+      }
+      draw();
+    }, 1000);
+    s.idleTimer.unref?.();
+    clearInterval(s.autoRefreshTimer);
+    s.autoRefreshTimer = setInterval(() => {
+      if (!quitting && s.screen === 'main' && currentAdapter === 'zama' && !s.busy) { refresh(); fetchGas(); }
+    }, 15000);
+    s.autoRefreshTimer.unref?.();
     s.progress = 100; s.progressLabel = 'Ready';
-    await refresh(); fetchGas();
+    if (currentAdapter === 'zama') await switchAdapter('zama');
+    else { await refresh(); }
+    fetchGas();
   }
 
   /** Validate name collision + import seed BEFORE asking for a passphrase. */
@@ -411,11 +662,11 @@ export async function runTui({ adapterName = 'local' } = {}) {
     // Wipe everything sensitive / session-scoped before showing unseal.
     s.mnemonic = ''; s.seed = ''; s.password = ''; s.firstPassword = '';
     s.form = null; s.review = null; s.info = []; s.activity = []; s.exportSeed = ''; s.exportStage = 'menu'; s.btnFocus = 0;
-    s.balances = null; s.selectedActivity = 0; s.error = '';
-    s.addressBook = [DEMO_AUDITOR]; s.addressBookSel = 0;
+    s.balances = null; s.selectedActivity = 0; s.error = ''; s.liveKey = null;
+    s.addressBook = []; s.addressBookSel = 0;
     s.adapter = new LocalDemoAdapter();
-    s.adapterLabel = adapterName === 'zama' ? 'ZAMA (unlock wallet first)' : 'LOCAL SIMULATION';
-    s.gas = adapterName === 'zama' ? '— gwei' : '— local';
+    s.adapterLabel = currentAdapter === 'zama' ? 'ZAMA (unlock wallet first)' : 'LOCAL SIMULATION';
+    s.gas = currentAdapter === 'zama' ? '— gwei' : '— local'; s.tbnb = currentAdapter === 'zama' ? '…' : 'simulation';
     s.deck = 'balances'; s.progress = 100; s.progressLabel = 'Ready';
     refreshExisting(s.walletFile);
     syncUnlock();
@@ -427,35 +678,57 @@ export async function runTui({ adapterName = 'local' } = {}) {
     s.error = '';
     const forms = {
       send: { title: 'SEND SEALED', fields: [
-        { key: 'recipient', label: 'Recipient', value: s.addressBook[s.addressBookSel] || '', placeholder: '0x…' },
-        { key: 'amount', label: 'Amount', value: '', placeholder: 'cUSDT' },
-        { key: 'auditor', label: 'Auditor? y/n', value: 'y' }] },
-      wrap: { title: 'SEAL FUNDS public -> confidential', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: 'cUSDT' }] },
-      unwrap: { title: 'UNSEAL FUNDS confidential -> public', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: 'cUSDT' }] },
+        { key: 'recipient', label: 'Recipient', value: '', placeholder: '0x recipient address (40 hex)' },
+        { key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' },
+        { key: 'auditor', label: 'Auditor? y/n', value: '', placeholder: 'n (type y for disclosure)' }] },
+      wrap: { title: 'SEAL FUNDS public -> confidential', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' }] },
+      unwrap: { title: 'UNSEAL FUNDS confidential -> public', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' }] },
       auditor: { title: 'AUDITOR selective disclosure (view-only)', fields: [
-        { key: 'recipient', label: 'Auditor', value: DEMO_AUDITOR },
-        { key: 'action', label: 'Grant/view', value: 'grant' }] },
-      leak: { title: 'LEAK-CHECK planned send', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: 'cUSDT' }] },
-      settings: { title: 'SETTINGS — RPC / network', fields: [{ key: 'rpc', label: 'RPC URL', value: s.rpcUrl }] },
+        { key: 'recipient', label: 'Auditor', value: '', placeholder: '0x auditor address (40 hex)' },
+        { key: 'action', label: 'Grant/view', value: '', placeholder: 'grant or view' }] },
+      leak: { title: 'LEAK-CHECK planned send', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' }] },
+      settings: { title: 'SETTINGS — adapter / RPC', fields: [
+        { key: 'adapter', label: 'Adapter', value: '', placeholder: currentAdapter === 'zama' ? 'zama (live) — type local for simulation' : 'local (simulation) — type zama for LIVE' },
+        { key: 'rpc', label: 'RPC URL', value: s.rpcUrl },
+        { key: 'autolock', label: 'Auto-lock min', value: '', placeholder: String(s.autoLockMin) + ' (0 = off)' }] },
+      mint: { title: 'MINT USDCMock (live faucet)', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 USDCMock' }] },
       'export-seed': { title: 'EXPORT SEED — confirm passphrase', fields: [{ key: 'passphrase', label: 'Passphrase', value: '', placeholder: 'vault passphrase' }] },
       'addressbook-add': { title: 'ADDRESS BOOK — add recipient', fields: [
-        { key: 'recipient', label: 'Address', value: '', placeholder: '0x…' }] },
+        { key: 'name', label: 'Name', value: '', placeholder: 'e.g. alice' },
+        { key: 'recipient', label: 'Address', value: '', placeholder: '0x recipient address (40 hex)' }] },
     };
     if (forms[action]) { s.form = { action, focus: 0, ...forms[action] }; s.deck = 'form'; return draw(); }
     if (action === 'policy') {
       s.info = ['SPEND GUARD — agent caps', '', `per-tx cap      ${policy.capPerTx}`,
         `daily cap       ${policy.dailyCap}`, `audit above     ${policy.requireAuditAbove}`,
         `allowlist       ${policy.allowlist.length ? policy.allowlist.join(', ') : '(any recipient)'}`,
-        '', 'Evaluated BEFORE any confidential transfer is constructed.'];
+        '', 'Evaluated BEFORE any confidential transfer is constructed.',
+        `FHE guard ${addrLink('0x5f354bf9200a386ee861dc344b0af52e101a5513', '0x5f354b…a5513')} · policy ${addrLink('0x5f22476882b038e434a43fe44c7a75366ca3a863', '0x5f2247…a863')}`];
       s.deck = 'info';
+    } else if (action === 'live') {
+      return switchAdapter(currentAdapter === 'zama' ? 'local' : 'zama');
     } else if (action === 'faucet') {
+      if (currentAdapter === 'zama') {
+        // One-click faucet: straight to seal check for 100 USDCMock.
+        s.form = { action: 'mint', focus: 0, title: 'MINT USDCMock (live faucet)',
+          fields: [{ key: 'amount', label: 'Amount', value: '100' }] };
+        s.agentReviewNote = 'faucet: mint 100 USDCMock (one click, live)';
+        return submitForm();
+      }
       s.info = ['FAUCET INFO (BSC testnet, chain 97)', '',
         'tBNB: official BNB Chain testnet faucet (captcha/mainnet-balance gated).',
-        'USDCMock: mint(address,uint256) is permissionless on-chain (verified).',
+        'USDCMock: mint is permissionless — go LIVE to mint from here:',
+        ': command deck -> LIVE on/off, then Faucet / mint.',
         `USDCMock   ${ZAMA_BSC_TESTNET.usdcMockUnderlying}`,
         `cUSDCMock  ${ZAMA_BSC_TESTNET.cUSDCMock}`,
         `your addr  ${s.address || '—'}`];
       s.deck = 'info';
+    } else if (action === 'wallets') {
+      refreshExisting(s.walletFile); s.deck = 'wallets';
+    } else if (action === 'help') {
+      s.deck = 'help'; s.helpScroll = 0;
+    } else if (action === 'agent') {
+      s.deck = 'agent'; s.agentText = ''; s.agentNote = ''; s.error = '';
     } else if (action === 'export') {
       s.deck = 'export'; s.exportStage = 'menu'; s.exportSeed = ''; s.btnFocus = 0;
     } else if (action === 'addressbook') {
@@ -490,8 +763,71 @@ export async function runTui({ adapterName = 'local' } = {}) {
     s.deck = 'info'; draw();
   }
 
+  async function runAgentCommand() {
+    const text = s.agentText.trim();
+    const parsed = parseAgentCommand(text);
+    s.chat = [...(s.chat || []), { who: 'you', text }].slice(-20);
+    s.agentText = '';
+    if (parsed.error) {
+      s.chat.push({ who: 'agent', text: parsed.error });
+      s.error = parsed.error; s.agentNote = ''; return draw();
+    }
+    s.chat.push({ who: 'agent', text: parsed.note.replace(/^agent: /, '') });
+    s.error = ''; s.agentNote = parsed.note;
+    const mkForm = (action, fields) => { s.form = { action, focus: 0, title: action.toUpperCase(), fields }; };
+    if (parsed.action === 'help') {
+      s.info = ['AGENT COMMANDS', '', ...AGENT_EXAMPLES.map((e) => `  ${e}`), '',
+        'Every transaction still passes the seal check (guard + leak-check)',
+        'and needs Enter confirmation. Simulation/live follows the adapter.'];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'balance') {
+      await refresh();
+      const b = s.balances || {};
+      s.info = ['BALANCES', '', `adapter       ${s.adapterLabel}`, `wallet        ${s.address || '—'}`,
+        `tBNB          ${s.tbnb}`, `public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : b.public ?? '—'}`,
+        `confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential ?? '—'}`];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'policy') return startForm('policy');
+    if (parsed.action === 'live') return switchAdapter('zama');
+    if (parsed.action === 'simulation') return switchAdapter('local');
+    if (parsed.action === 'mint' && currentAdapter !== 'zama') {
+      s.error = 'mint needs LIVE mode — type: live'; return draw();
+    }
+    if (parsed.needsRecipient) {
+      // Ask for the address: send form with the typed amount kept.
+      startForm('send');
+      s.form.fields[1].value = String(parsed.amount);
+      s.form.focus = 0;
+      s.error = 'recipient address needed for send ' + parsed.amount;
+      return draw();
+    }
+    if (parsed.action === 'send') {
+      const resolved = parsed.recipient || resolveRecipient(parsed.recipientName || '');
+      if (!ADDRESS_RE.test(resolved || '')) {
+        s.chat.push({ who: 'agent', text: `no address book entry "${parsed.recipientName}" — add it in Address book first` });
+        s.error = `unknown recipient name "${parsed.recipientName}"`;
+        return draw();
+      }
+      mkForm('send', [
+        { key: 'recipient', label: 'Recipient', value: resolved },
+        { key: 'amount', label: 'Amount', value: String(parsed.amount) },
+        { key: 'auditor', label: 'Auditor? y/n', value: '' }]);
+    } else if (parsed.action === 'auditor') {
+      mkForm('auditor', [
+        { key: 'recipient', label: 'Auditor', value: parsed.recipient },
+        { key: 'action', label: 'Grant/view', value: parsed.auditorAction }]);
+    } else {
+      mkForm(parsed.action, [{ key: 'amount', label: 'Amount', value: String(parsed.amount) }]);
+    }
+    s.agentReviewNote = parsed.note;
+    return submitForm();
+  }
+
   async function submitForm() {
     const v = Object.fromEntries(s.form.fields.map((f) => [f.key, f.value.trim()]));
+    if (v.recipient) v.recipient = resolveRecipient(v.recipient);
     const amount = Number(v.amount);
     const action = s.form.action;
     const fail = (msg) => { s.error = msg; draw(); };
@@ -508,19 +844,31 @@ export async function runTui({ adapterName = 'local' } = {}) {
       try { url = new URL(v.rpc); } catch { return fail('RPC URL is not a valid URL'); }
       if (!/^https?:$/.test(url.protocol)) return fail('RPC URL must be http(s)');
       s.rpcUrl = v.rpc;
+      if (v.autolock) {
+        const mins = Number(v.autolock);
+        if (!Number.isFinite(mins) || mins < 0 || mins > 120) return fail('auto-lock must be 0-120 minutes');
+        s.autoLockMin = mins;
+      }
+      const want = (v.adapter || '').toLowerCase();
+      if (want && !['local', 'simulation', 'zama', 'live'].includes(want)) {
+        return fail('adapter must be local (simulation) or zama (LIVE)');
+      }
+      if (want) return switchAdapter(['zama', 'live'].includes(want) ? 'zama' : 'local');
       s.info = ['SETTINGS', '', 'network   BSC Testnet (chain 97)', `RPC       ${s.rpcUrl}`,
         `relayer   ${ZAMA_BSC_TESTNET.relayerUrl}`, `adapter   ${s.adapterLabel}`, '',
-        adapterName === 'zama'
+        currentAdapter === 'zama'
           ? 'RPC provider sees IP + addresses; amounts stay encrypted.'
-          : 'Local simulation: saved for the live adapter, no network calls made.'];
+          : 'Local simulation: no network calls. Type zama in Adapter to go LIVE.'];
       s.deck = 'info'; draw(); fetchGas();
       return;
     }
     if (action === 'addressbook-add') {
       if (!ADDRESS_RE.test(v.recipient || '')) return fail('address must be 0x + 40 hex characters');
-      const existingIdx = s.addressBook.findIndex((a) => a.toLowerCase() === v.recipient.toLowerCase());
-      if (existingIdx >= 0) s.addressBookSel = existingIdx;
-      else { s.addressBook.push(v.recipient); s.addressBookSel = s.addressBook.length - 1; }
+      const entry = { name: (v.name || '').slice(0, 32), address: v.recipient };
+      const existingIdx = s.addressBook.findIndex((e) => e.address.toLowerCase() === v.recipient.toLowerCase());
+      if (existingIdx >= 0) { s.addressBook[existingIdx] = entry; s.addressBookSel = existingIdx; }
+      else { s.addressBook.push(entry); s.addressBookSel = s.addressBook.length - 1; }
+      persist();
       s.deck = 'addressbook';
       return draw();
     }
@@ -537,11 +885,15 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const act = (v.action || 'grant').toLowerCase();
       if (act.startsWith('v')) return showAuditorView(v.recipient);
       if (!act.startsWith('g')) return fail('action must be grant or view');
-      s.review = { action, amount: 0, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict: null, leak: null };
+      s.review = { action, amount: 0, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict: null, leak: null, note: s.agentReviewNote || '' }; s.agentReviewNote = '';
     } else {
       if (!Number.isFinite(amount) || amount <= 0) return fail('amount must be a positive number');
       if (action === 'send' && !ADDRESS_RE.test(v.recipient || '')) {
         return fail('recipient must be 0x + 40 hex characters');
+      }
+      if ((action === 'send' || action === 'unwrap')
+        && typeof s.balances?.confidential === 'number' && amount > s.balances.confidential) {
+        return fail(`insufficient confidential balance: have ${s.balances.confidential}, tried ${amount} — seal funds first (: command deck -> Seal funds), then try again`);
       }
       let verdict = null; let leak = null;
       if (action === 'send') {
@@ -554,7 +906,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         leak = leakCheck({ amount, lastWrapAmount: lastWrap?.amount, publicRpc: true,
           recipientReused: (s.adapter.history || []).some((h) => h.recipient === v.recipient) });
       }
-      s.review = { action, amount, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict, leak };
+      s.review = { action, amount, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict, leak, note: s.agentReviewNote || '' }; s.agentReviewNote = '';
     }
     s.deck = 'review'; draw();
   }
@@ -571,11 +923,17 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (r.action === 'wrap') receipt = await s.adapter.wrap(r.amount);
       else if (r.action === 'unwrap') receipt = await s.adapter.unwrap(r.amount);
       else if (r.action === 'auditor') receipt = await s.adapter.grantAuditor(r.recipient);
+      else if (r.action === 'mint') receipt = await s.adapter.mint(r.amount);
       if (r.recipient && ADDRESS_RE.test(r.recipient)
-        && !s.addressBook.some((a) => a.toLowerCase() === r.recipient.toLowerCase())) {
-        s.addressBook.push(r.recipient);
+        && !s.addressBook.some((e) => e.address.toLowerCase() === r.recipient.toLowerCase())) {
+        s.addressBook.push({ name: '', address: r.recipient });
       }
-      s.info = [`${r.action.toUpperCase()} OK`, '', `receipt  ${receipt.id}`, `status   ${receipt.status}`,
+      const isTx = /^0x[0-9a-fA-F]{64}$/.test(receipt.id || '');
+      if (isTx) s.lastTx = receipt.id;
+      s.info = [`${r.action.toUpperCase()} OK`, '',
+        isTx ? `tx       ${txLink(receipt.id, receipt.id.slice(0, 18) + '…' + receipt.id.slice(-8))}` : `receipt  ${receipt.id}`,
+        ...(isTx ? [paint(C.dim, 'Ctrl+click / click the hash -> testnet.bscscan.com')] : []),
+        `status   ${receipt.status}`,
         receipt.status === 'simulated' ? 'SIMULATED — local adapter, no tx hash.' : 'LIVE — BSC testnet tx above.'];
       if (r.action === 'auditor') {
         try {
@@ -585,13 +943,17 @@ export async function runTui({ adapterName = 'local' } = {}) {
       }
       s.deck = 'info';
     } catch (e) {
-      s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '', e.message];
+      s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '', e.message,
+        ...(/insufficient confidential/i.test(e.message)
+          ? ['', 'Seal funds first: : command deck -> Seal funds (public -> confidential), then send again.']
+          : [])];
       s.deck = 'info';
     } finally {
       s.busy = false;
       s.review = null;
     }
     s.progress = 100; s.progressLabel = 'Ready';
+    persist();
     await refresh();
   }
 
@@ -620,6 +982,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else s.seed = (s.seed + pasteText(text, 'seed')).slice(0, 300);
     } else if (s.screen === 'password' || s.screen === 'unlock') {
       s.password = (s.password + pasteText(text)).slice(0, 128);
+    } else if (s.screen === 'main' && s.deck === 'agent') {
+      s.agentText = (s.agentText + pasteText(text)).slice(0, 160);
     } else if (s.screen === 'main' && s.deck === 'form' && s.form) {
       const f = s.form.fields[s.form.focus];
       f.value = (f.value + pasteText(text)).slice(0, 200);
@@ -675,6 +1039,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   async function onKey(key) {
+    s.lastActivityAt = Date.now();
     if (key === '\x03') return quit(); // Ctrl+C in raw mode, any screen
     const esc = key === ESC;
     if (s.screen === 'unsealing') return finishUnseal();
@@ -810,20 +1175,64 @@ export async function runTui({ adapterName = 'local' } = {}) {
       } else f.value = editText(f.value, key, 200);
       return draw();
     }
+    if (s.deck === 'wallets') {
+      const lines = [paint(C.bold, 'SWITCH WALLET'), ''];
+      existing.forEach((w, i) => {
+        const line = pad(`${w.name}  ${w.address || ''}${w.name === s.walletName ? '  (active)' : ''}`, inner);
+        lines.push(i === s.unlockIndex ? paint(C.selBg, line) : trunc(line, inner));
+      });
+      lines.push('', paint(C.dim, '↑↓ select · Enter unlock selected · Esc back'));
+      return lines;
+    }
+    if (s.deck === 'agent') {
+      if (esc) { s.deck = 'palette'; s.error = ''; }
+      else if (key === '\t') s.chipFocus = !s.chipFocus;
+      else if (['\x1b[C', '\x1b[B'].includes(key)) { s.chipFocus = true; s.chipSel = (s.chipSel + 1) % AGENT_CHIPS.length; }
+      else if (['\x1b[D', '\x1b[A'].includes(key)) { s.chipFocus = true; s.chipSel = (s.chipSel + AGENT_CHIPS.length - 1) % AGENT_CHIPS.length; }
+      else if (key === '\r' && s.chipFocus && !s.agentText.trim()) {
+        const chip = AGENT_CHIPS[s.chipSel];
+        s.agentText = chip.fill;
+        s.chipFocus = false;
+        if (chip.complete) return runAgentCommand();
+      }
+      else if (key === '\r') return runAgentCommand();
+      else { s.chipFocus = false; s.agentText = editText(s.agentText, key, 160); }
+      return draw();
+    }
+    if (s.deck === 'help') {
+      if (esc || key === 'b' || key === '?') s.deck = 'balances';
+      else if (key === '\x1b[B' || key === 'j') s.helpScroll = (s.helpScroll || 0) + 1;
+      else if (key === '\x1b[A' || key === 'k') s.helpScroll = Math.max(0, (s.helpScroll || 0) - 1);
+      else if (key === 'pagedown') s.helpScroll = (s.helpScroll || 0) + 8;
+      else if (key === 'pageup') s.helpScroll = Math.max(0, (s.helpScroll || 0) - 8);
+      else if (key === ':') s.deck = 'palette';
+      return draw();
+    }
+    if (key === '?' && s.deck !== 'form') { s.deck = 'help'; s.helpScroll = 0; return draw(); }
     if (s.deck === 'palette') {
       const n = PALETTE_FLAT.length;
       if (esc || key === 'b') s.deck = 'balances';
       else if (['\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', 'j', 'k'].includes(key)) {
-        // Grid focus: left/right within the group row (wrap), up/down
-        // between groups keeping the column (clamped, wrap at ends).
-        const rows = PALETTE_GROUPS.map((g) => g.actions.length);
-        let row = 0; let col = s.paletteSel;
-        while (col >= rows[row]) { col -= rows[row]; row += 1; }
-        if (key === '\x1b[C') col = (col + 1) % rows[row];
-        else if (key === '\x1b[D') col = (col + rows[row] - 1) % rows[row];
-        else if (key === '\x1b[B' || key === 'j') { row = (row + 1) % rows.length; col = Math.min(col, rows[row] - 1); }
-        else { row = (row + rows.length - 1) % rows.length; col = Math.min(col, rows[row] - 1); }
-        s.paletteSel = rows.slice(0, row).reduce((a, b) => a + b, 0) + col;
+        // Visual grid focus: rows are the chunks actually painted
+        // (paletteCols for the current deck width; compact = group rows).
+        // Left/right within the visual row (wrap), up/down between rows
+        // keeping the column (clamped, wrap at ends).
+        const deckW = (out.columns || 80) >= 118 ? (out.columns - 1) - 28 - 24 - 3 : (out.columns || 80) - 1;
+        const cols = (out.rows || 24) < 30 ? 4 : paletteCols(Math.max(30, deckW - 4));
+        const rows = []; let base = 0;
+        for (const g of PALETTE_GROUPS) {
+          for (let i = 0; i < g.actions.length; i += cols) {
+            rows.push(g.actions.slice(i, i + cols).map((_, j) => base + i + j));
+          }
+          base += g.actions.length;
+        }
+        let row = rows.findIndex((r) => r.includes(s.paletteSel));
+        let col = rows[row].indexOf(s.paletteSel);
+        if (key === '\x1b[C') col = (col + 1) % rows[row].length;
+        else if (key === '\x1b[D') col = (col + rows[row].length - 1) % rows[row].length;
+        else if (key === '\x1b[B' || key === 'j') { row = (row + 1) % rows.length; col = Math.min(col, rows[row].length - 1); }
+        else { row = (row + rows.length - 1) % rows.length; col = Math.min(col, rows[row].length - 1); }
+        s.paletteSel = rows[row][col];
       }
       else if (key === 'home' || key === 'pageup') s.paletteSel = 0;
       else if (key === 'end' || key === 'pagedown') s.paletteSel = n - 1;
@@ -836,9 +1245,14 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (key === '\x1b[B' || key === '\x1b[C' || key === 'j') s.addressBookSel = Math.min(s.addressBookSel + 1, s.addressBook.length - 1);
       else if (key === '\x1b[A' || key === '\x1b[D' || key === 'k') s.addressBookSel = Math.max(0, s.addressBookSel - 1);
       else if (key === 'a') return startForm('addressbook-add');
-      else if (key === '\r') {
+      else if ((key === 'd' || key === 'x' || key === 'delete') && s.addressBook.length) {
+        s.addressBook.splice(s.addressBookSel, 1);
+        s.addressBookSel = Math.max(0, Math.min(s.addressBookSel, s.addressBook.length - 1));
+        persist();
+      }
+      else if (key === '\r' && s.addressBook.length) {
         startForm('send');
-        s.form.fields[0].value = s.addressBook[s.addressBookSel] || '';
+        s.form.fields[0].value = s.addressBook[s.addressBookSel]?.address || '';
         return draw();
       }
       return draw();
@@ -874,10 +1288,26 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (key === 'l') return startForm('lock');
       return draw();
     }
+    if (s.deck === 'wallets') {
+      if (esc || key === 'b') s.deck = 'palette';
+      else if (key === '\x1b[B' || key === 'j') s.unlockIndex = Math.min(s.unlockIndex + 1, existing.length - 1);
+      else if (key === '\x1b[A' || key === 'k') s.unlockIndex = Math.max(0, s.unlockIndex - 1);
+      else if (key === '\r') { persist(); return lockVault(); }
+      return draw();
+    }
     // balances deck
+    if (s.filterText !== null) {
+      if (esc) { s.filterText = null; s.ledgerFilter = ''; }
+      else if (key === '\r') { s.ledgerFilter = s.filterText; s.filterText = null; s.selectedActivity = 0; }
+      else s.filterText = editText(s.filterText, key, 40);
+      return draw();
+    }
+    if (key === 'R') { s.progressLabel = 'Refreshing'; draw(); return refresh().then(() => { s.progressLabel = 'Ready'; fetchGas(); draw(); }); }
+    if (key === '/') { s.filterText = s.ledgerFilter || ''; return draw(); }
     if (key === 'q') { s.prevDeck = 'balances'; s.deck = 'exit'; s.btnFocus = 1; return draw(); }
     if (key === ':' || key === '\x1b[C') s.deck = 'palette';
     else if (key === 'u') { s.paletteSel = PALETTE_FLAT.findIndex((a) => a.id === 'settings'); s.deck = 'palette'; }
+    else if (key === 'a') return startForm('agent');
     else if (key === 'l') return startForm('lock');
     else if (key === 'b' || key === 'v' || esc) s.deck = 'balances';
     else if ((key === '\x1b[B' || key === 'j') && s.activity.length) s.selectedActivity = (s.selectedActivity + 1) % s.activity.length;
@@ -885,7 +1315,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     else if (key === '\r' && s.activity[s.selectedActivity]) {
       const a = s.activity[s.selectedActivity];
       s.info = ['LEDGER TRAIL', '', `type     ${a.type}`, `amount   ${a.amount}`, `status   ${a.status}`,
-        `id       ${a.id}`, `at       ${a.at}`, a.recipient ? `to       ${a.recipient}` : ''];
+        `id       ${/^0x[0-9a-fA-F]{64}$/.test(a.id || '') ? txLink(a.id, a.id.slice(0, 18) + '…' + a.id.slice(-8)) : a.id}`, `at       ${a.at}`, a.recipient ? `to       ${a.recipient}` : ''];
       s.deck = 'info';
     }
     draw();
@@ -909,13 +1339,14 @@ export async function runTui({ adapterName = 'local' } = {}) {
       if (s.deck === 'palette') PALETTE_FLAT.forEach((a) => add(`palette:${a.id}`, a.label));
       else if (s.deck === 'review') { add('confirm', 'Enter confirm'); add('back', 'Esc cancel'); add('back', 'Esc back'); }
       else if (s.deck === 'form' && s.form) s.form.fields.forEach((f, i) => add(`field:${i}`, f.label));
-      else if (s.deck === 'addressbook') s.addressBook.forEach((a, i) => add(`addr:${i}`, a));
+      else if (s.deck === 'addressbook') s.addressBook.forEach((e, i) => add(`addr:${i}`, e.address));
       else if (s.deck === 'exit') { add('exit-y', '[ y Yes ]'); add('exit-n', '[ n No ]'); }
       else if (s.deck === 'export') {
         add('export-seed', '[ Export seed ]'); add('copy-address', '[ Copy address ]');
         add('copy-export-seed', '[ Copy seed ]'); add('export-back', '[ Back ]');
       } else if (s.deck === 'info') { add('back', 'Esc back'); add('palette-open', ': command deck'); }
-      else { add('palette-open', ': command deck'); add('palette-open', ': deck'); }
+      else { add('palette-open', ': command deck'); add('palette-open', ': deck'); add('copy-address', ' copy '); }
+      if (s.deck === 'info' && s.lastTx) add('open-tx', s.lastTx.slice(0, 18) + '…' + s.lastTx.slice(-8));
     }
     return T;
   }
@@ -940,6 +1371,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         if (id?.startsWith('focus')) s.focus = Number(id.slice(5));
         if (id?.startsWith('mode')) s.modeIndex = Number(id.slice(4));
         if (id?.startsWith('field:') && s.form) s.form.focus = Number(id.slice(6));
+        if (id?.startsWith('chip:')) { s.chipSel = Number(id.slice(5)); s.chipFocus = true; }
         if (id?.startsWith('addr:')) s.addressBookSel = Number(id.slice(5));
         const btnIds = s.screen === 'unlock' ? ['unseal', 'forgot', 'back']
           : s.screen === 'password' ? ['seal', 'back']
@@ -971,6 +1403,23 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.paletteSel = PALETTE_FLAT.findIndex((a) => `palette:${a.id}` === id);
       return startForm(PALETTE_FLAT[s.paletteSel].id);
     }
+    if (id.startsWith('chip:')) {
+      s.chipSel = Number(id.slice(5));
+      const chip = AGENT_CHIPS[s.chipSel];
+      s.agentText = chip.fill; s.chipFocus = false;
+      if (chip.complete) return runAgentCommand();
+      return draw();
+    }
+    if (id === 'open-tx' && s.lastTx) {
+      if (!process.env.FHERMINAL_NO_OPEN) {
+        const url = `https://testnet.bscscan.com/tx/${s.lastTx}`;
+        const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+        const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+        try { spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref(); } catch { /* OSC 8 still works */ }
+      }
+      return draw();
+    }
+    if (id === 'copy-address' && s.address) { copyText(s.address); return draw(); }
     if (id === 'palette-open') { s.deck = 'palette'; return draw(); }
     if (id.startsWith('field:')) { s.form.focus = Number(id.slice(6)); return draw(); }
     if (id.startsWith('addr:')) { s.addressBookSel = Number(id.slice(5)); return onKey('\r'); }
@@ -981,7 +1430,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   function quit() {
     if (quitting) return;
     quitting = true;
-    clearInterval(rain); clearInterval(animTimer); clearTimeout(animTimer);
+    clearInterval(rain); clearInterval(animTimer); clearTimeout(animTimer); clearInterval(s.idleTimer); clearInterval(s.autoRefreshTimer);
     clearTimeout(escTimer);
     gasAbort?.abort();
     process.stdin.setRawMode?.(false);

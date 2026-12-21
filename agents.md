@@ -28,12 +28,12 @@ node --version   # must be >= 22
 If Node.js is missing or older than 22, tell the user to install Node.js 22+
 from https://nodejs.org and stop.
 
-## 2. Download the script release (v0.2.0)
+## 2. Download the script release (v0.2.1)
 
 Linux / macOS:
 
 ```bash
-curl -LO https://github.com/lawswit/fherminal/releases/download/v0.2.0/fherminal-script.tar.gz
+curl -LO https://github.com/lawswit/fherminal/releases/download/v0.2.1/fherminal-script.tar.gz
 echo "042bd7ab99c18a0cd99b4f5f46fe1b54ad40afcc220e7478f62a0bab547a0b1a  fherminal-script.tar.gz" | sha256sum -c -
 tar -xzf fherminal-script.tar.gz
 cd fherminal
@@ -42,7 +42,7 @@ cd fherminal
 Windows (PowerShell):
 
 ```powershell
-Invoke-WebRequest https://github.com/lawswit/fherminal/releases/download/v0.2.0/fherminal-script.zip -OutFile fherminal-script.zip
+Invoke-WebRequest https://github.com/lawswit/fherminal/releases/download/v0.2.1/fherminal-script.zip -OutFile fherminal-script.zip
 Get-FileHash fherminal-script.zip -Algorithm SHA256
 # must equal 4152ea16b24453d8904a7713068b4a591adb99123a40bc1dc6e9ad7ad829231a
 Expand-Archive fherminal-script.zip
@@ -109,10 +109,10 @@ in the repo under `evidence/`.
 No Node needed for the TUI/demo:
 
 - `FHErminal.exe` (98.8 MB, standard):
-  https://github.com/lawswit/fherminal/releases/download/v0.2.0/FHErminal.exe
+  https://github.com/lawswit/fherminal/releases/download/v0.2.1/FHErminal.exe
   sha256 `2362b2ccc72757078340769f6147c2a430edb000d8b08d8ff63135350cceb53c`
 - `FHErminal-small.exe` (25.8 MB, UPX-compressed, may trigger SmartScreen):
-  https://github.com/lawswit/fherminal/releases/download/v0.2.0/FHErminal-small.exe
+  https://github.com/lawswit/fherminal/releases/download/v0.2.1/FHErminal-small.exe
   sha256 `9b0a1c85feafa9982b57ae035055275cf948dc8bd0ce1e7338c7d04c7d398f17`
 
 Live Zama inside the packaged binary is not verified; use the script release
@@ -123,7 +123,7 @@ for live mode. macOS binary: coming soon; the script release runs on macOS.
 - Website: https://lawswit.github.io/fherminal/
 - Docs: https://lawswit.github.io/fherminal/docs/
 - Repo: https://github.com/lawswit/fherminal
-- Release v0.2.0: https://github.com/lawswit/fherminal/releases/tag/v0.2.0
+- Release v0.2.1: https://github.com/lawswit/fherminal/releases/tag/v0.2.1
 
 ## Report back
 

@@ -4,9 +4,9 @@
 // No third-party code, layout, or assets.
 
 export const C = {
-  reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[38;5;247m',
+  reset: '\x1b[0m', bold: '\x1b[1m', dim: '\x1b[38;5;250m',
   green: '\x1b[38;5;84m', amber: '\x1b[38;5;214m', magenta: '\x1b[38;5;170m',
-  gray: '\x1b[38;5;245m', dark: '\x1b[38;5;238m', white: '\x1b[38;5;255m',
+  gray: '\x1b[38;5;249m', dark: '\x1b[38;5;243m', placeholder: '\x1b[3m\x1b[38;5;246m', white: '\x1b[38;5;255m',
   red: '\x1b[38;5;203m', yellow: '\x1b[38;5;214m', cyan: '\x1b[38;5;84m', blue: '\x1b[38;5;84m',
   selBg: '\x1b[48;5;84m\x1b[38;5;16m',       // phosphor selection bar
   amberBg: '\x1b[48;5;214m\x1b[38;5;16m',
@@ -14,7 +14,13 @@ export const C = {
   inputBg: '\x1b[48;5;236m\x1b[38;5;214m',
 };
 const paint = (color, s) => `${color}${s}${C.reset}`;
-export const stripAnsi = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
+export const stripAnsi = (s) => String(s)
+  .replace(/\x1b\]8;;[^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+  .replace(/\x1b\[[0-9;]*m/g, '');
+/** OSC 8 terminal hyperlink (Windows Terminal, iTerm2, kitty, WezTerm). */
+export const osc8 = (url, label) => `\x1b]8;;${url}\x07${label}\x1b]8;;\x07`;
+export const txLink = (hash, label) => osc8(`https://testnet.bscscan.com/tx/${hash}`, label || hash);
+export const addrLink = (addr, label) => osc8(`https://testnet.bscscan.com/address/${addr}`, label || addr);
 /** Terminal cell width of one code point (wide CJK/emoji = 2, combining = 0). */
 export function charWidth(ch) {
   const cp = ch.codePointAt(0);
@@ -286,16 +292,24 @@ export const PALETTE_GROUPS = [
   { group: 'OPEN', actions: [
     { id: 'wrap', label: 'Seal funds', sub: 'public→sealed' },
     { id: 'unwrap', label: 'Unseal funds', sub: 'sealed→public' },
-    { id: 'faucet', label: 'Faucet info', sub: 'tBNB + USDCMock' },
+    { id: 'faucet', label: 'Faucet / mint', sub: 'tBNB + USDCMock' },
+    { id: 'live', label: 'LIVE on/off', sub: 'Zama / simulation' },
   ] },
   { group: 'SYSTEM', actions: [
     { id: 'settings', label: 'Settings', sub: 'RPC / network' },
     { id: 'addressbook', label: 'Address book', sub: 'saved recipients' },
     { id: 'export', label: 'Export wallet', sub: 'seed / keystore' },
     { id: 'lock', label: 'Seal vault', sub: 'passphrase' },
+    { id: 'agent', label: 'Agent command', sub: 'type commands' },
+    { id: 'help', label: 'Help / how it works', sub: 'press ? anytime' },
+    { id: 'wallets', label: 'Switch wallet', sub: 'multi-vault' },
+    { id: 'wallets', label: 'Switch wallet', sub: 'multi-vault' },
   ] },
 ];
 export const PALETTE_FLAT = PALETTE_GROUPS.flatMap((g) => g.actions.map((a) => ({ ...a, group: g.group })));
+
+/** Palette grid columns for a deck inner width (labels/subs fit whole). */
+export const paletteCols = (inner) => (inner >= 70 ? 4 : inner >= 34 ? 2 : 1);
 
 /** Cipher-deck content for the command deck (grouped actions). */
 export function paletteLines(selected, inner, compact = false) {
@@ -318,14 +332,19 @@ export function paletteLines(selected, inner, compact = false) {
       continue;
     }
     lines.push(paint(C.amber, `▚ ${g.group}`), '');
-    const cw = Math.max(12, Math.min(18, Math.floor((inner - 2 * (g.actions.length - 1)) / g.actions.length)));
-    const cells = g.actions.map((a) => {
-      const cell = [pad(a.label, cw), pad(paint(C.dim, a.sub), cw)];
-      const sel = idx === selected;
-      idx += 1;
-      return sel ? cell.map((c) => paint(C.selBg, pad(stripAnsi(c), cw))) : cell;
-    });
-    for (let r = 0; r < 2; r += 1) lines.push(trunc(cells.map((c) => c[r]).join('  '), inner));
+    // Columns chosen so labels AND subs fit whole — never 'encrypted a…'.
+    // Longest cell is 'saved recipients' (16); 4 cols need inner >= 70.
+    const cols = Math.min(paletteCols(inner), g.actions.length);
+    const cw = Math.floor((inner - 2 * (cols - 1)) / cols);
+    for (let start = 0; start < g.actions.length; start += cols) {
+      const cells = g.actions.slice(start, start + cols).map((a) => {
+        const cell = [pad(a.label, cw), pad(paint(C.dim, a.sub), cw)];
+        const sel = idx === selected;
+        idx += 1;
+        return sel ? cell.map((c) => paint(C.selBg, pad(stripAnsi(c), cw))) : cell;
+      });
+      for (let r = 0; r < 2; r += 1) lines.push(trunc(cells.map((c) => c[r]).join('  '), inner));
+    }
     lines.push('');
   }
   lines.push(paint(C.dim, '↑↓←→ move · Enter run · Esc close'));
@@ -339,6 +358,7 @@ export function reviewLines(r, inner) {
     ? `${recip.slice(0, 10)}…${recip.slice(-8)}` : recip;
   const lines = [
     paint(C.bold, `SEAL CHECK — ${r.action.toUpperCase()}`),
+    ...(r.note ? [paint(C.amber, trunc(r.note, inner))] : []),
     trunc(`amount ${r.amount} cUSDT · adapter ${r.adapterLabel}`, inner),
     `recipient   ${recipShown}`,
   ];
@@ -381,10 +401,10 @@ export function renderMain(s, width = 120, height = 36) {
   out.push(header);
   out.push(paint(C.dark, '─'.repeat(Math.min(W, 160))));
 
-  const wide = width >= 110; // rail+deck+trail only when truly roomy
-  const railW = wide ? 30 : W;
-  const trailW = wide ? 26 : W;
-  const deckW = wide ? W - railW - trailW - 2 : W; // +2 separators = W total
+  const wide = width >= 118; // rail+deck+trail only when truly roomy; below that the deck gets full width
+  const railW = wide ? 28 : W;
+  const trailW = wide ? 24 : W;
+  const deckW = wide ? W - railW - trailW - 3 : W; // left gutter + 2 separators = W total
   // Deck content budget = rows-1 minus actual chrome, so verdicts, hints and
   // form errors stay visible at 60x20 / 80x24 instead of being sliced off.
   // Non-wide chrome: header+rule(2) rail(2) box borders(2) footer(1);
@@ -401,7 +421,7 @@ export function renderMain(s, width = 120, height = 36) {
     '',
     paint(C.gray, 'wallet'),
     paint(C.white, trunc(s.name || 'vault', railW)),
-    paint(C.amber, shortAddr(s.address)),
+    paint(C.amber, shortAddr(s.address)) + ' ' + paint(C.greenBg, ' copy '),
     paint(C.magenta, 'sealed ' + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)),
     '',
     paint(C.gray, 'balances'),
@@ -409,11 +429,13 @@ export function renderMain(s, width = 120, height = 36) {
     paint(C.dim, '  amount encrypted'),
     `○ OPEN    ${money(b.public)}`,
     paint(C.dim, '  visible on-chain'),
+    paint(C.amber, `tBNB      ${s.tbnb || 'simulation'}`),
     '',
     paint(C.gray, 'navigate'),
     paint(C.green, ':') + ' command deck',
     paint(C.green, 'b') + ' balances   ' + paint(C.green, 'u') + ' system',
     paint(C.green, 'l') + ' seal vault ' + paint(C.green, 'q') + ' exit',
+    paint(C.green, '?') + ' help       ' + paint(C.green, 'a') + ' agent',
   ] : [
     paint(C.bold + C.green, 'FHErminal'),
     paint(C.gray, trunc(s.name || 'vault', railW)),
@@ -438,22 +460,24 @@ export function renderMain(s, width = 120, height = 36) {
     out.push('');
     const rows = Math.min(Math.max(deck.length, rail.length, trail.length), Math.max(4, height - 6));
     for (let i = 0; i < rows; i += 1) {
-      out.push(`${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
+      out.push(` ${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
     }
     out.push('');
   } else {
     const railCompact = [
       paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, W)),
-      paint(C.magenta, `▓ SEALED ${money(b.confidential)}`) + '   ' + `○ OPEN ${money(b.public)}`,
+      trunc(paint(C.magenta, `▓ SEALED ${money(b.confidential)}`) + '   ' + `○ OPEN ${money(b.public)}`
+      + '   ' + paint(C.amber, `tBNB ${s.tbnb || 'simulation'}`), W),
     ];
     out.push(...railCompact);
     if (blanks) out.push('');
     out.push(...deck);
     if (showTrail) out.push('', ...trail.slice(0, 3));
   }
+  const lockNote = s.lockIn ? `  ${paint(C.dim, 'auto-lock ' + s.lockIn)}` : '';
   out.push(width >= 95
-    ? `${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, s.adapterLabel || '')}`
-    : `${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}`);
+    ? `${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, s.adapterLabel || '')}${lockNote}`
+    : `${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}${lockNote}`);
   return fitFrame(out.join('\n'), width, height);
 }
 
