@@ -15,3 +15,4 @@ BscScan: Sourcify forwards verified sources to BscScan; BscScan-side
 confirmation is NOT VERIFIED from the build VM (anti-bot/connection
 failure on direct fetch). Check
 https://testnet.bscscan.com/address/0xe5f64837a2237b8a83f82da788089f2f15ad3c88#code
+| FHErminalGuardV4 (allowlist fail-closed) | `0x66a9d3b359d025629701ce92323e1e5a806bc6b6` | 62807612 | exact_match |

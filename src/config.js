@@ -30,7 +30,7 @@ export const ZAMA_BSC_TESTNET = Object.freeze({
   // FHErminalGuardV2: enforced encrypted cap + daily budget (operator path,
   // overspend transfers 0). Live proof: evidence/fhe-guard-v2.md.
   // GuardV3 (V2 + allowlist + auditor revoke), evidence/fhe-guard-v3.md
-  guardV2: '0xe5f64837a2237b8a83f82da788089f2f15ad3c88',
+  guardV2: '0x66a9d3b359d025629701ce92323e1e5a806bc6b6',
   usdcMockUnderlying: '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC',
   wrappersRegistry: '0x84c5B9669b1BA109D31096c64AFEF1473Ac4Db43',
   // Verified on-chain read-only 2026-12-21 via data-seed-prebsc-1-s1 RPC:
