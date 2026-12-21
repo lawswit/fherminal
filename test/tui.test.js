@@ -871,3 +871,116 @@ test('agent chat complete: guard, book, auditor revoke/status, tx hash receipt',
   assert.ok(src.includes('https://testnet.bscscan.com/tx/${receipt.id}'), 'chat BscScan link');
   assert.ok(src.includes('no tx hash'), 'simulation honest');
 });
+
+test('regression: agent ledger branch references no undefined isTx/r/receipt', () => {
+  // The ledger branch once pushed a chat line built from isTx/r/receipt,
+  // which only exist in executeReview — typing `ledger` crashed the TUI
+  // with a ReferenceError. The chat receipt line belongs in executeReview.
+  const src = readFileSync(new URL('../src/tui/app.js', import.meta.url), 'utf8');
+  const ledger = src.slice(src.indexOf("parsed.action === 'ledger'"), src.indexOf("parsed.action === 'book-list'"));
+  assert.ok(ledger.length > 0, 'ledger branch found');
+  assert.doesNotMatch(ledger, /\bisTx\b|\breceipt\b|\br\.action\b/);
+  const exec = src.slice(src.indexOf('async function executeReview'), src.indexOf('function syncCreateStatus'));
+  assert.match(exec, /OK tx \$\{receipt\.id\} https:\/\/testnet\.bscscan\.com\/tx\//);
+  assert.match(exec, /OK simulated receipt \$\{receipt\.id\} \(no tx hash\)/);
+});
+
+test('tx hash OSC8 survives wrap/trunc and chat linkify at narrow widths', async () => {
+  const { wrapText, trunc, txLink, linkifyTx, visLen } = await import('../src/tui/render.js');
+  const h = '0x' + 'ab'.repeat(32);
+  for (const w of [40, 60, 70, 80, 100]) {
+    const lines = wrapText(`tx       ${txLink(h, h)}`, w);
+    assert.ok(lines.some((l) => l.includes(`]8;;https://testnet.bscscan.com/tx/${h}`)), `receipt link w=${w}`);
+    assert.ok(lines.every((l) => visLen(l) <= w), `receipt width w=${w}`);
+    const chat = wrapText(`agent: ${linkifyTx(`mint OK tx ${h} https://testnet.bscscan.com/tx/${h}`)}`, w);
+    assert.ok(chat.filter((l) => l.includes(']8;;https://')).length >= 2, `chat links w=${w}`);
+  }
+  assert.ok(trunc(txLink(h, h), 20).includes(`]8;;https://testnet.bscscan.com/tx/${h}`), 'trunc keeps link');
+});
+
+test('PTY 100x30: click truncated ledger tx hash opens BscScan target', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-txclick-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed }, 'old-password-1');
+  const hash = '0x' + 'cd'.repeat(32);
+  writeFileSync(join(home, 'state-wallet.json'), JSON.stringify({
+    sim: { publicBalance: 5000, confidentialBalance: 100, seq: 1, auditors: [],
+      history: [{ type: 'wrap', amount: 100, status: 'confirmed', id: hash, at: '2026-12-21T00:00:00Z' }] },
+    addressBook: [],
+  }));
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys, re
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.environ['FHERMINAL_NO_OPEN'] = '1'
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
+out = b''
+def drain(quiet=0.4, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+def screen():
+    rows = [[' ']*100 for _ in range(30)]; r = c = 0
+    txt = out.decode('utf-8', 'replace')
+    i = 0
+    while i < len(txt):
+        ch = txt[i]
+        if ch == '\\x1b':
+            m = re.match(r'\\x1b\\[([0-9;?]*)([A-Za-z])', txt[i:])
+            if m:
+                params, cmd = m.groups(); i += m.end()
+                if cmd == 'H':
+                    p = params.split(';'); r = int(p[0] or 1)-1; c = int(p[1] or 1)-1 if len(p)>1 else 0
+                elif cmd == 'K':
+                    for x in range(c, 100): rows[r][x] = ' '
+                elif cmd == 'J':
+                    for y in range(r, 30):
+                        for x in range(c if y==r else 0, 100): rows[y][x] = ' '
+                continue
+            m = re.match(r'\\x1b\\][^\\x07]*\\x07', txt[i:])
+            if m: i += m.end(); continue
+            i += 1; continue
+        if ch == '\\r': c = 0
+        elif ch == '\\n': r = min(29, r+1); c = 0
+        elif ch >= ' ':
+            if 0 <= r < 30 and 0 <= c < 100: rows[r][c] = ch
+            c += 1
+        i += 1
+    return [''.join(row) for row in rows]
+drain(0.6)
+os.write(fd, b'old-password-1\\r'); drain(0.8)
+os.write(fd, b'a'); drain()
+for ch in b'ledger': os.write(fd, bytes([ch])); drain(0.08, 1.0)
+os.write(fd, b'\\r'); drain(0.8)
+lines = screen()
+target = None
+for y, line in enumerate(lines):
+    at = line.find('0xcdcdcdcd')
+    if at >= 0: target = (at+3, y+1); break
+print('SCREEN', file=sys.stderr)
+print('\\n'.join(lines), file=sys.stderr)
+assert target, 'truncated hash not on screen'
+x, y = target
+os.write(fd, f'\\x1b[<0;{x};{y}M\\x1b[<0;{x};{y}m'.encode()); drain(0.8)
+print('AFTER CLICK', x, y, file=sys.stderr); print('\\n'.join(screen()), file=sys.stderr)
+os.write(fd, b'q'); drain(); os.write(fd, b'y'); drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr).slice(-3000));
+  const out = res.stdout.toString('utf8');
+  assert.ok(out.includes(`]8;;https://testnet.bscscan.com/tx/${hash}`), 'OSC8 ledger link emitted');
+  assert.ok(out.includes('Opening BscScan tx 0xcdcdcdcd'), 'mouse click resolved truncated hash\n' + String(res.stderr).slice(-3500));
+});

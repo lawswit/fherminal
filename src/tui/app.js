@@ -21,7 +21,7 @@ import { qrAscii } from './qr.js';
 import { spawn } from 'node:child_process';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
-  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
+  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
@@ -376,7 +376,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const hist = (s.chat || []).slice(-6);
       if (!hist.length) lines.push(paint(C.dim, 'agent: hi — try a chip below, or type e.g. shield 100'));
       for (const m of hist) {
-        lines.push(...wrapText(m.who === 'you' ? paint(C.white, `you: ${m.text}`) : paint(C.green, `agent: ${m.text}`), inner));
+        lines.push(...wrapText(m.who === 'you' ? paint(C.white, `you: ${m.text}`) : paint(C.green, `agent: ${linkifyTx(m.text)}`), inner));
       }
       lines.push('');
       // Chips wrap into rows; selected chip is a phosphor block.
@@ -858,9 +858,6 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.deck = 'info'; return draw();
     }
     if (parsed.action === 'ledger') {
-      s.chat = [...(s.chat || []), { who: 'agent', text: isTx
-        ? `${r.action} OK tx ${receipt.id} https://testnet.bscscan.com/tx/${receipt.id}`
-        : `${r.action} OK simulated receipt ${receipt.id} (no tx hash)` }].slice(-20);
       s.activity = [...(s.adapter.history || [])].reverse();
       s.ledgerFilter = parsed.query || '';
       s.selectedActivity = 0;
@@ -1089,6 +1086,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
         ...(isTx ? [paint(C.dim, 'Ctrl+click / click the hash -> testnet.bscscan.com')] : []),
         `status   ${receipt.status}`,
         receipt.status === 'simulated' ? 'SIMULATED — local adapter, no tx hash.' : 'LIVE — BSC testnet tx above.'];
+      s.chat = [...(s.chat || []), { who: 'agent', text: isTx
+        ? `${r.action} OK tx ${receipt.id} https://testnet.bscscan.com/tx/${receipt.id}`
+        : `${r.action} OK simulated receipt ${receipt.id} (no tx hash)` }].slice(-20);
       if (r.action === 'auditor') {
         try {
           const view = await s.adapter.auditorView(r.recipient);
@@ -1498,15 +1498,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (s.deck === 'export') {
         add('export-seed', '[ Export seed ]'); add('copy-address', '[ Copy address ]');
         add('copy-export-seed', '[ Copy seed ]'); add('export-back', '[ Back ]');
-      } else if (s.deck === 'info') { add('back', 'Esc back'); add('palette-open', ': command deck'); }
+      } else if (s.deck === 'agent') AGENT_CHIPS.forEach((c, i) => add(`chip:${i}`, `[ ${c.label} ]`));
+      else if (s.deck === 'info') { add('back', 'Esc back'); add('palette-open', ': command deck'); }
       else { add('palette-open', ': command deck'); add('palette-open', ': deck'); add('copy-address', ' copy '); }
-      if (s.deck === 'info' && s.lastTx) add('open-tx', s.lastTx.slice(0, 18) + '…' + s.lastTx.slice(-8));
     }
     return T;
   }
   function hitTest(x, y) {
     if (!lastFrame) return null;
     const line = stripAnsi(lastFrame.split('\n')[y - 1] || '');
+    // Any visible tx hash / BscScan URL / truncated hash is clickable,
+    // wherever it appears: receipt, agent chat, ledger list/detail.
+    const known = [...(s.activity || []).map((a) => a.id), s.lastTx,
+      ...(s.chat || []).flatMap((m) => String(m.text).match(/0x[0-9a-fA-F]{64}/g) || [])]
+      .filter((h) => /^0x[0-9a-fA-F]{64}$/.test(h || ''));
+    for (const m of line.matchAll(/0x[0-9a-fA-F]{64}|0x[0-9a-fA-F]{6,}…[0-9a-fA-F]{4,}/g)) {
+      const start = visLen(line.slice(0, m.index)) + 1;
+      if (x < start || x > start + visLen(m[0]) - 1) continue;
+      if (m[0].length === 66) return `open-tx:${m[0]}`;
+      const [head, tail] = m[0].split('…');
+      const hit = known.find((h) => h.startsWith(head) && h.endsWith(tail));
+      if (hit) return `open-tx:${hit}`;
+    }
     for (const t of clickTargets()) {
       const at = line.indexOf(t.label);
       if (at === -1) continue;
@@ -1564,9 +1577,12 @@ export async function runTui({ adapterName = 'local' } = {}) {
       if (chip.complete) return runAgentCommand();
       return draw();
     }
-    if (id === 'open-tx' && s.lastTx) {
+    if (id.startsWith('open-tx:')) {
+      const hash = id.slice(8);
+      s.lastTx = hash;
+      s.progressLabel = `Opening BscScan tx ${hash.slice(0, 10)}…${hash.slice(-6)}`;
       if (!process.env.FHERMINAL_NO_OPEN) {
-        const url = `https://testnet.bscscan.com/tx/${s.lastTx}`;
+        const url = `https://testnet.bscscan.com/tx/${hash}`;
         const cmd = process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
         const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
         try { spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref(); } catch { /* OSC 8 still works */ }

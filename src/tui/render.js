@@ -34,47 +34,89 @@ export function charWidth(ch) {
   return 1;
 }
 export const visLen = (s) => [...stripAnsi(s)].reduce((n, ch) => n + charWidth(ch), 0);
+// Styled-char stream: every visible char carries its SGR codes + OSC 8 link,
+// so trunc/wrap can re-emit them per line instead of stripping hyperlinks
+// (the bug that made tx hashes unclickable when a line wrapped).
+function styledChars(s) {
+  const out = []; let sgr = []; let link = null;
+  const re = /\x1b\]8;;([^\x07\x1b]*)(?:\x07|\x1b\\)|\x1b\[([0-9;]*)m/g;
+  let last = 0; let m;
+  const pushText = (t) => { for (const ch of t) out.push({ ch, sgr: [...sgr], link }); };
+  while ((m = re.exec(s))) {
+    pushText(s.slice(last, m.index));
+    if (m[1] !== undefined) link = m[1] || null;
+    else if (m[2] === '0' || m[2] === '') sgr = [];
+    else sgr.push(`\x1b[${m[2]}m`);
+    last = re.lastIndex;
+  }
+  pushText(s.slice(last));
+  return out;
+}
+function renderStyled(chars) {
+  let out = ''; let curSgr = ''; let curLink = null;
+  for (const c of chars) {
+    const sgr = c.sgr.join('');
+    if (c.link !== curLink) { if (curLink) out += '\x1b]8;;\x07'; if (c.link) out += `\x1b]8;;${c.link}\x07`; curLink = c.link; }
+    if (sgr !== curSgr) { out += C.reset + sgr; curSgr = sgr; }
+    out += c.ch;
+  }
+  if (curLink) out += '\x1b]8;;\x07';
+  if (curSgr) out += C.reset;
+  return out;
+}
 export function trunc(s, w) {
   s = String(s ?? '');
   if (w <= 0) return '';
   if (visLen(s) <= w) return s;
-  let out = ''; let used = 0;
-  for (const ch of stripAnsi(s)) {
-    const cw = charWidth(ch);
+  const chars = styledChars(s); const kept = []; let used = 0;
+  for (const c of chars) {
+    const cw = charWidth(c.ch);
     if (used + cw > w - 1) break;
-    out += ch; used += cw;
+    kept.push(c); used += cw;
   }
-  return out + '…';
+  const last = kept[kept.length - 1] || { sgr: [], link: null };
+  kept.push({ ch: '…', sgr: last.sgr, link: last.link });
+  return renderStyled(kept);
 }
 export function pad(s, w) {
   const t = trunc(s, w);
   return t + ' '.repeat(Math.max(0, w - visLen(t)));
 }
-/** Word-wrap a (possibly ANSI-painted) line to width; long tokens hard-split. */
+/** Word-wrap a (possibly ANSI/OSC8-styled) line; links survive every chunk. */
 export function wrapText(s, w) {
   const width = Math.max(8, w);
   if (visLen(s) <= width) return [String(s ?? '')];
-  const prefix = (String(s).match(/^(\x1b\[[0-9;]*m)+/) || [''])[0];
-  const plain = stripAnsi(s);
-  const lines = []; let cur = '';
-  const push = () => { if (cur) { lines.push(prefix ? prefix + cur + C.reset : cur); cur = ''; } };
-  for (let word of plain.split(/\s+/).filter(Boolean)) {
-    while (visLen(word) > width) {
-      if (cur) push();
-      let chunk = ''; let used = 0;
-      for (const ch of word) {
-        if (used + charWidth(ch) > width) break;
-        chunk += ch; used += charWidth(ch);
-      }
-      lines.push(prefix ? prefix + chunk + C.reset : chunk);
-      word = word.slice([...chunk].length);
+  const chars = styledChars(String(s ?? ''));
+  const words = []; let word = [];
+  for (const c of chars) {
+    if (/\s/.test(c.ch)) { if (word.length) { words.push(word); word = []; } }
+    else word.push(c);
+  }
+  if (word.length) words.push(word);
+  const wlen = (a) => a.reduce((n, c) => n + charWidth(c.ch), 0);
+  const lines = []; let cur = [];
+  const push = () => { if (cur.length) { lines.push(renderStyled(cur)); cur = []; } };
+  for (let wd of words) {
+    while (wlen(wd) > width) {
+      if (cur.length) push();
+      let used = 0; let n = 0;
+      while (n < wd.length && used + charWidth(wd[n].ch) <= width) { used += charWidth(wd[n].ch); n += 1; }
+      lines.push(renderStyled(wd.slice(0, n)));
+      wd = wd.slice(n);
     }
-    if (!cur) cur = word;
-    else if (visLen(cur) + 1 + visLen(word) <= width) cur += ' ' + word;
-    else { push(); cur = word; }
+    if (!cur.length) cur = [...wd];
+    else if (wlen(cur) + 1 + wlen(wd) <= width) cur.push({ ch: ' ', sgr: cur[cur.length - 1].sgr, link: cur[cur.length - 1].link }, ...wd);
+    else { push(); cur = [...wd]; }
   }
   push();
   return lines.length ? lines : [''];
+}
+/** Linkify tx hashes / BscScan URLs in plain chat text as OSC 8 hyperlinks. */
+export function linkifyTx(text) {
+  return String(text ?? '')
+    .replace(/https:\/\/testnet\.bscscan\.com\/tx\/(0x[0-9a-fA-F]{64})/g,
+      (u, h) => osc8(u, u))
+    .replace(/(?<!tx\/)(0x[0-9a-fA-F]{64})/g, (h) => txLink(h, h));
 }
 /** Hard-fit a frame to the terminal: at most rows-1 lines (the last row is
  * never written, so repainting can never scroll), each line truncated to
