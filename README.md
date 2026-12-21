@@ -76,7 +76,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 42 tests, deterministic, no network
+npm test          # 66 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
