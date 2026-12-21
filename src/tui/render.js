@@ -478,7 +478,8 @@ export function progressBar(pct, w = 24, tick = 0) {
   const cells = Array.from({ length: w }, (_, i) => {
     if (i >= filled) return paint(C.dark, '-');
     const wave = (i + tick) % 8;
-    return paint(wave < 2 ? C.white : wave < 5 ? C.green : C.amber, '#');
+    const snow = (i * 7 + tick * 3) % 11 === 0 ? '*' : (i * 5 + tick) % 13 === 0 ? '+' : '#';
+    return paint(snow === '*' ? C.white : snow === '+' ? C.amber : wave < 5 ? C.green : C.amber, snow);
   }).join('');
   return paint(C.dark, '[') + cells + paint(C.dark, ']');
 }
