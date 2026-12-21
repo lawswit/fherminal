@@ -98,6 +98,7 @@ body.tab-hidden .ascii{animation-play-state:paused}
       <a href="../#demo">Demo</a>
       <a href="#download">Download</a>
       <a href="#cli-reference">CLI Reference</a>
+      <a href="https://github.com/lawswit/fherminal/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
     </nav>
   </div>
 </header>
@@ -120,6 +121,7 @@ body.tab-hidden .ascii{animation-play-state:paused}
   <a href="#cli-reference">CLI Reference</a>
   <a href="#configuration">Configuration &amp; RPC</a>
   <a href="#security-model">Security Model</a>
+  <a href="https://github.com/lawswit/fherminal/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy &amp; Rewards</a>
   <a href="#contract-evidence">Contract &amp; Evidence</a>
   <a href="#download">Download</a>
   <a href="#faq">FAQ</a>
@@ -216,7 +218,7 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
   </figure>
   <figure class="shot">
     <img src="img/03-seed-backup.png" alt="FHErminal TUI seed backup screen showing twelve numbered example words and a warning to write the seed down" loading="lazy" width="1264" height="602">
-    <figcaption><b>Step 3.</b> Write the seed phrase down offline — it is shown once and never stored in plaintext. Press Enter only when the backup is done. <em>Example words shown; never share or reuse a real seed.</em></figcaption>
+    <figcaption><b>Step 3.</b> Write the seed phrase down offline — it is shown once and never stored in plaintext. Press Enter only when the backup is done. <em>EXAMPLE ONLY — dummy public BIP39 test vector (abandon … about), no funds, never use it for a real wallet. FHErminal never displays a private key anywhere; there is no private-key export feature. Seed export asks for your passphrase first.</em></figcaption>
   </figure>
   <h3>Unlock and lock</h3>
   <p>On later launches, <strong>Unseal</strong> with your password. The
@@ -241,7 +243,8 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
     <img src="img/04-main.png" alt="FHErminal TUI main screen: cipher deck with confidential and public balances, vault rail, and ledger trail" loading="lazy" width="1264" height="602">
     <figcaption><b>Step 4.</b> The cipher deck: sealed (confidential) and open (public) balances side by side, guard status in the header, and the ledger trail on the right. Screenshot uses the labeled local simulation.</figcaption>
   </figure>
-  <p>Press <code>:</code> to open the command deck. Actions are grouped as
+  <p>Press <code>a</code> for agent chat: type <code>ledger</code> (or <code>history</code> / <code>trail</code>), optionally with a search word such as <code>ledger wrap</code>, to list ledger entries; Esc back, then arrow keys and Enter in the ledger trail open detail and the tx hash. Balances are shown with thousands separators.</p>
+    <p>Press <code>:</code> to open the command deck. Actions are grouped as
   <strong>SEALED</strong> (wrap, confidential send, auditor), <strong>OPEN</strong>
   (unwrap, address book), and <strong>SYSTEM</strong> (spend guard, settings,
   lock). Arrow keys move, Enter confirms, Esc goes back.</p>
@@ -436,6 +439,11 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     <img src="img/10-settings.png" alt="FHErminal TUI settings screen showing the BSC testnet RPC URL field" loading="lazy" width="1264" height="602">
     <figcaption><b>Step 10.</b> Settings shows the active RPC endpoint for BSC testnet (chain 97). A public RPC sees your IP; the leak-check counts that exposure.</figcaption>
   </figure>
+  <figure class="shot"><img src="img/11-main-live.png" alt="FHErminal main LIVE screen, burn wallet balances and ledger trail" loading="lazy" width="1186" height="776"><figcaption><b>Live main.</b> Real BSC testnet burn wallet 0x56c545758fAE45A698292828248269E206157b08, public $10,000,908.00 after minting 10,000,000 testnet USDCMock (10 x 1,000,000; the mock caps one mint at 1,000,000), confidential $55.50, ledger trail with the mint entries. First mint tx 0x699a8dfa892178d7936602273fc4a08917aa4abc6cf645100cbed968b91d0069, last mint tx 0x08e11f879dbd6aa0e932806731343ce27a1de77066ffc229890668e587811bf2.</figcaption></figure>
+  <figure class="shot"><img src="img/12-agent-ledger.png" alt="FHErminal agent chat ledger command listing live entries" loading="lazy" width="1186" height="776"><figcaption><b>Agent ledger.</b> <code>ledger mint</code> lists the ten real 1,000,000 USDCMock mint entries (10,000,000 total); <code>ledger</code> / <code>history</code> / <code>trail</code> with optional search word, Esc back, arrow keys and Enter open detail and tx hash. Last mint tx 0x08e11f879dbd6aa0e932806731343ce27a1de77066ffc229890668e587811bf2.</figcaption></figure>
+  <figure class="shot"><img src="img/13-help.png" alt="FHErminal in-TUI help panel" loading="lazy" width="1186" height="776"><figcaption><b>Help.</b> In-TUI help: simulation vs live, seal to send to unseal flow, agent commands including ledger.</figcaption></figure>
+  <figure class="shot"><img src="img/14-receipt.png" alt="FHErminal wrap receipt with clickable tx hash" loading="lazy" width="1186" height="776"><figcaption><b>Receipt.</b> Real wrap tx 0x8ff726ec54d4b76c370d12ca911ea1e27578f56bb6aaa7005b60523153388a4d, hash clickable to testnet.bscscan.com.</figcaption></figure>
+  <figure class="shot"><img src="img/15-settings-rpc.png" alt="FHErminal settings RPC fallback screen" loading="lazy" width="1186" height="776"><figcaption><b>Settings RPC.</b> Adapter synonyms and built-in public RPC fallback chain for BSC testnet.</figcaption></figure>
   <p>Environment variables live in <code>.env.local</code> (gitignored):
   <code>FHERMINAL_PRIVATE_KEY</code> for live mode. Testnet only — never a
   mainnet key, never a seed phrase in a file or chat.</p>
@@ -467,6 +475,20 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     mirroring on chain is NOT VERIFIED, the policy contract compares plaintext
     caps today, and mainnet readiness is roadmap — not a claim.</p>
   </div>
+</section>
+
+<section id="security-policy">
+  <h2>Security Policy &amp; Rewards</h2>
+  <p>Report vulnerabilities privately via GitHub: <strong>Security tab →
+  Report a vulnerability</strong> on the
+  <a href="https://github.com/lawswit/fherminal" target="_blank" rel="noopener noreferrer">repository</a>.
+  Full scope, out-of-scope list, and safe harbor are in
+  <a href="https://github.com/lawswit/fherminal/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.</p>
+  <p>Rewards are paid in <strong>USDCMock on BSC testnet</strong> — a
+  permissionless mock token with no real-money value, not redeemable for
+  USD or USDC. Critical 500,000 · High 100,000 · Medium 25,000 ·
+  Low 5,000 USDCMock, tiered by demonstrated impact. Test only with your
+  own testnet accounts; never mainnet, never other people's funds.</p>
 </section>
 
 <section id="contract-evidence">
@@ -502,7 +524,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   <p class="meta">fherminal-script.zip · ~276 KiB<br>
   fherminal-script.tar.gz · ~275 KiB<br>
   SHA-256 checksum: published with the release</p>
-  <p><a class="btn primary" href="https://github.com/lawswit/fherminal/releases" target="_blank" rel="noopener noreferrer">Download from GitHub Releases</a></p>
+  <p><a class="btn primary" href="https://github.com/&lt;owner&gt;/fherminal/releases" target="_blank" rel="noopener noreferrer">Download from GitHub Releases</a></p>
   <h3>Standalone binary (optional)</h3>
   <p><code>FHErminal.exe</code> (Windows, PE32+ x86-64) and
   <code>fherminal-linux</code> (ELF x86-64) are published as release assets
@@ -510,7 +532,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   binary is verified on a real Windows machine (v0.2.2); it needs the
   Zama SDK installed beside the exe (<code>npm install</code>).</p>
   <p class="meta">SHA-256 checksum: published with the release</p>
-  <p><a class="btn" href="https://github.com/lawswit/fherminal/releases" target="_blank" rel="noopener noreferrer">All release assets</a></p>
+  <p><a class="btn" href="https://github.com/&lt;owner&gt;/fherminal/releases" target="_blank" rel="noopener noreferrer">All release assets</a></p>
 </section>
 
 <section id="faq">

@@ -28,13 +28,13 @@ node --version   # must be >= 22
 If Node.js is missing or older than 22, tell the user to install Node.js 22+
 from https://nodejs.org and stop.
 
-## 2. Download the script release (v0.2.2)
+## 2. Download the script release (v0.2.3)
 
 Linux / macOS:
 
 ```bash
-curl -LO https://github.com/lawswit/fherminal/releases/download/v0.2.2/fherminal-script.tar.gz
-echo "dc366a16611228bdaaea6474c288529ea40fa4e90f80f8ff1c2d6ff81b9eaf9f  fherminal-script.tar.gz" | sha256sum -c -
+curl -LO https://github.com/lawswit/fherminal/releases/download/v0.2.3/fherminal-script.tar.gz
+echo "9264c025c3de8dd73dca3d3ad18be4155945b9f83cf4a9b61e78b672a5ff1f56  fherminal-script.tar.gz" | sha256sum -c -
 tar -xzf fherminal-script.tar.gz
 cd fherminal
 ```
@@ -42,9 +42,9 @@ cd fherminal
 Windows (PowerShell):
 
 ```powershell
-Invoke-WebRequest https://github.com/lawswit/fherminal/releases/download/v0.2.2/fherminal-script.zip -OutFile fherminal-script.zip
+Invoke-WebRequest https://github.com/lawswit/fherminal/releases/download/v0.2.3/fherminal-script.zip -OutFile fherminal-script.zip
 Get-FileHash fherminal-script.zip -Algorithm SHA256
-# must equal 005c6dd90cab4dfb3846967d180a5e7eda515a85539ea6578156bba55c19d261
+# must equal 93243a9cc8250ae173c692ccce930e6f76e9a8689d447b97291f41c692dee953
 Expand-Archive fherminal-script.zip
 cd fherminal
 ```
@@ -73,6 +73,7 @@ node fherminal.mjs wrap 100          # shield public -> confidential
 node fherminal.mjs send <address> 10 --audit
 node fherminal.mjs unwrap 10         # confidential -> public
 node fherminal.mjs policy            # agent spend-guard policy
+# In the TUI agent chat (a): shield 100 · send 900 · ledger · ledger wrap (history/trail + optional search)
 node fherminal.mjs leak-check 10     # metadata leakage score before sending
 node fherminal.mjs audit grant <auditor-address>
 node fherminal.mjs audit status <auditor-address>
@@ -109,11 +110,11 @@ in the repo under `evidence/`.
 No Node needed for the TUI/demo:
 
 - `FHErminal.exe` (98.8 MB, standard):
-  https://github.com/lawswit/fherminal/releases/download/v0.2.2/FHErminal.exe
-  sha256 `b6e81ba23ce951acfa39541a055a762b687b9ee590546829707ba8d80fb1abfa`
+  https://github.com/lawswit/fherminal/releases/download/v0.2.3/FHErminal.exe
+  sha256 `c0be44701d88eedf6c6bfe801dbb7a4c09ee410df9f9a36c0b7d51d3efd8016b`
 - `FHErminal-small.exe` (25.8 MB, UPX-compressed, may trigger SmartScreen):
-  https://github.com/lawswit/fherminal/releases/download/v0.2.2/FHErminal-small.exe
-  sha256 `c04cddfebb8bae841e8922e2a61cad1e661686681a6e4858bf4e62dca7a18092`
+  https://github.com/lawswit/fherminal/releases/download/v0.2.3/FHErminal-small.exe
+  sha256 `bc56864a91eb65b5e957888fe0dad08f51470693bf19dc7b0c74058ad0b7cd95`
 
 Live Zama inside the packaged Windows binary is verified on a real
 Windows machine (v0.2.2, 2026-12-21: mint, wrap, confidential send,
@@ -124,7 +125,7 @@ agent chat, live balances). macOS binary: coming soon; the script release runs o
 - Website: https://lawswit.github.io/fherminal/
 - Docs: https://lawswit.github.io/fherminal/docs/
 - Repo: https://github.com/lawswit/fherminal
-- Release v0.2.2: https://github.com/lawswit/fherminal/releases/tag/v0.2.2
+- Release v0.2.3: https://github.com/lawswit/fherminal/releases/tag/v0.2.3
 
 ## Report back
 

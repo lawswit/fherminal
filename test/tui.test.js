@@ -758,7 +758,7 @@ test('palette labels/subs whole at deck widths, rail unclipped 100/120, contrast
     if (w >= 118) {
       assert.ok(frame.includes('FHErminal'), 'rail logo whole');
       assert.ok(frame.includes('navigate'), 'rail navigate whole');
-      assert.ok(frame.split('\n').some((l) => l.startsWith(' ▛')), 'left gutter keeps rail off the edge');
+      assert.ok(frame.split('\n').some((l) => l.startsWith('  #')), 'left gutter keeps rail off the edge');
     }
   }
 });
@@ -818,4 +818,30 @@ test('agent send by address-book name parses', async () => {
   const p = parseAgentCommand('send alice 50');
   assert.equal(p.recipientName, 'alice');
   assert.equal(p.amount, 50);
+});
+
+test('money grouping, ASCII mini logo gutter, wallet one line', async () => {
+  const { formatMoney, LOGO_MINI } = await import('../src/tui/render.js');
+  assert.equal(formatMoney(1010084), '$1,010,084.00');
+  assert.equal(formatMoney(10084), '$10,084.00');
+  assert.ok(LOGO_MINI.every((l) => /^[\x20-\x7e]*$/.test(l)));
+  const frame = stripAnsi(renderMain({
+    name: '1', address: '0xdcc2680deE7239F2e00F7c3CB0394961aAF772DD',
+    balances: { public: 1010084, confidential: 6 }, deckLines: ['BALANCES'],
+    activity: [{ type: 'mint', amount: 1000000, status: 'success', id: '0xabc' }],
+    adapterLabel: 'ZAMA BSC TESTNET LIVE', gas: '0.100 / 0.200 gwei', tbnb: '0.0197 tBNB',
+  }, 130, 40));
+  assert.match(frame, /wallet 1/);
+  assert.match(frame, /\$1,010,084\.00/);
+  assert.match(frame, /mint 1000000 success/);
+  assert.ok(frame.split('\n').some((l) => l.startsWith('  ####')));
+});
+
+test('agent ledger/history/trail parser with optional search', async () => {
+  const { parseAgentCommand, AGENT_EXAMPLES, AGENT_CHIPS } = await import('../src/tui/app.js');
+  assert.equal(parseAgentCommand('ledger').action, 'ledger');
+  assert.equal(parseAgentCommand('history wrap').query, 'wrap');
+  assert.equal(parseAgentCommand('trail 0xabc').query, '0xabc');
+  assert.ok(AGENT_EXAMPLES.includes('ledger'));
+  assert.ok(AGENT_CHIPS.some((c) => c.label === 'ledger' && c.complete));
 });

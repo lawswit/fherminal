@@ -92,7 +92,9 @@ export const shortHandle = (h) => {
   const s = String(h);
   return s.length > 18 ? `${s.slice(0, 10)}…${s.slice(-5)}` : s;
 };
-const money = (v) => (typeof v === 'number' && Number.isFinite(v) ? `$${v.toFixed(2)}` : '—');
+export const formatMoney = (v) => (typeof v === 'number' && Number.isFinite(v)
+  ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+const money = formatMoney;
 
 /** FHErminal ASCII wordmark — hand-built block letters. */
 export const LOGO = [
@@ -103,7 +105,7 @@ export const LOGO = [
   '██║     ██║  ██║███████╗██║  ██║██║ ╚═╝ ██║██║██║ ╚████║██║  ██║███████╗',
   '╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝',
 ];
-export const LOGO_MINI = ['▛▀▀▌ █ █ ▛▀▀', '▙▄  █▀█ ▙▄ ', '▌   █ █ ▌▄▄', 'FHErminal  '];
+export const LOGO_MINI = ['#### # # ####', '#    ### #   ', '#### # # ####', 'FHErminal    '];
 export const TAGLINE = 'amounts encrypted · addresses honest';
 
 /** Deterministic ciphertext rain line; tick advances the scramble. */
@@ -404,7 +406,7 @@ export function renderMain(s, width = 120, height = 36) {
   const wide = width >= 118; // rail+deck+trail only when truly roomy; below that the deck gets full width
   const railW = wide ? 28 : W;
   const trailW = wide ? 24 : W;
-  const deckW = wide ? W - railW - trailW - 3 : W; // left gutter + 2 separators = W total
+  const deckW = wide ? W - railW - trailW - 4 : W; // 2-space left gutter + 2 separators = W total
   // Deck content budget = rows-1 minus actual chrome, so verdicts, hints and
   // form errors stay visible at 60x20 / 80x24 instead of being sliced off.
   // Non-wide chrome: header+rule(2) rail(2) box borders(2) footer(1);
@@ -419,8 +421,7 @@ export function renderMain(s, width = 120, height = 36) {
   const rail = height >= 30 ? [
     ...LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)),
     '',
-    paint(C.gray, 'wallet'),
-    paint(C.white, trunc(s.name || 'vault', railW)),
+    paint(C.gray, 'wallet ') + paint(C.white, trunc(s.name || 'vault', Math.max(4, railW - 7))),
     paint(C.amber, shortAddr(s.address)) + ' ' + paint(C.greenBg, ' copy '),
     paint(C.magenta, 'sealed ' + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)),
     '',
@@ -460,7 +461,7 @@ export function renderMain(s, width = 120, height = 36) {
     out.push('');
     const rows = Math.min(Math.max(deck.length, rail.length, trail.length), Math.max(4, height - 6));
     for (let i = 0; i < rows; i += 1) {
-      out.push(` ${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
+      out.push(`  ${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
     }
     out.push('');
   } else {

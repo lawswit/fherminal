@@ -21,7 +21,7 @@ import { qrAscii } from './qr.js';
 import { spawn } from 'node:child_process';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
-  renderMain, paletteLines, paletteCols, txLink, addrLink, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
+  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
@@ -178,6 +178,10 @@ export function parseAgentCommand(text) {
     return { action: 'mint', amount: amt, note: `agent: mint ${amt} USDCMock (live faucet, one click)` };
   }
   if (['balance', 'balances'].includes(cmd)) return { action: 'balance', note: 'agent: show balances' };
+  if (['ledger', 'history', 'trail'].includes(cmd)) {
+    const query = parts.slice(1).join(' ');
+    return { action: 'ledger', query, note: `agent: show ledger trail${query ? ` matching "${query}"` : ''}` };
+  }
   if (cmd === 'policy') return { action: 'policy', note: 'agent: show spend-guard policy' };
   if (cmd === 'help') return { action: 'help', note: 'agent: command help' };
   if (cmd === 'live') return { action: 'live', note: 'agent: switch to Zama LIVE (BSC testnet)' };
@@ -186,7 +190,7 @@ export function parseAgentCommand(text) {
 }
 export const AGENT_EXAMPLES = [
   'shield 100', 'send 0x… 50', 'send 900', 'unseal 200', 'balance',
-  'leak-check 137.5', 'auditor grant 0x…', 'mint 100', 'policy', 'live', 'simulation', 'help',
+  'leak-check 137.5', 'auditor grant 0x…', 'mint 100', 'ledger', 'ledger wrap', 'policy', 'live', 'simulation', 'help',
 ];
 /** Chat chips = exactly the help examples (single source, never drift).
  *  Chips with … fill the input for editing; complete chips run on Enter. */
@@ -332,7 +336,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return lines;
     }
     if (s.deck === 'agent') {
-      const lines = [paint(C.bold, 'AGENT CHAT'), paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), ''];
+      const lines = [paint(C.bold, 'AGENT CHAT'), ...wrapText(paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), inner), ''];
       const hist = (s.chat || []).slice(-6);
       if (!hist.length) lines.push(paint(C.dim, 'agent: hi — try a chip below, or type e.g. shield 100'));
       for (const m of hist) {
@@ -349,7 +353,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       });
       if (row) lines.push(row);
       lines.push('', paint(C.amber, '> ') + (s.agentText || paint(C.placeholder, 'type a command…')) + '▌',
-        paint(C.dim, 'Enter send · Tab chips/input · ←→↑↓ pick chip · click chip · Esc back'));
+        ...wrapText(paint(C.dim, 'Enter send · Tab chips/input · ←→↑↓ pick chip · click chip · Esc back'), inner));
       return lines;
     }
     if (s.deck === 'help') {
@@ -398,8 +402,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
     const b = s.balances || {};
     return [
       'BALANCES', '',
-      `  confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : '—'}  (amount encrypted)`,
-      `  public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : '—'}  (visible on-chain)`,
+      `  confidential  ${formatMoney(b.confidential)}  (amount encrypted)`,
+      `  public        ${formatMoney(b.public)}  (visible on-chain)`,
       '', `  adapter       ${s.adapterLabel}`,
       ...(currentAdapter === 'zama' ? [`  rpc           ${displayRpcUrl(s.rpcUrl)}`] : []),
       ...wrapText(`  policy        per-tx ${policy.capPerTx} · daily ${policy.dailyCap} · audit > ${policy.requireAuditAbove}`, inner),
@@ -412,7 +416,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   function mainState(w) {
-    const deckW = w >= 118 ? (w - 1) - 28 - 24 - 3 : w - 1; // match renderMain layout
+    const deckW = w >= 118 ? (w - 1) - 28 - 24 - 4 : w - 1; // match renderMain layout
     const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check', agent: 'agent', help: 'help' };
     return {
       name: s.walletName, address: s.address,
@@ -446,6 +450,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   async function refresh() {
+    s.activity = [...(s.adapter.history || [])].reverse();
     try {
       s.balances = await s.adapter.balances();
       if (s.balances.address) s.address = s.balances.address;
@@ -560,8 +565,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.tbnb = '…';
       s.info = [paint(C.green, 'ZAMA LIVE — BSC testnet (chain 97)'), '',
         `wallet      ${s.address}`,
-        `public      $${typeof b.public === 'number' ? b.public.toFixed(2) : b.public} USDCMock`,
-        `confidential ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential}`,
+        `public      ${typeof b.public === 'number' ? formatMoney(b.public) : b.public} USDCMock`,
+        `confidential ${typeof b.confidential === 'number' ? formatMoney(b.confidential) : b.confidential}`,
         `rpc         ${displayRpcUrl(s.rpcUrl)}${failedBefore ? ` (fallback after ${failedBefore} failed endpoint${failedBefore > 1 ? 's' : ''})` : ''}`,
         '', 'Real testnet transactions from here: Faucet / mint, Seal funds,',
         'Send sealed, Unseal funds. Amounts encrypted, addresses honest.'];
@@ -811,9 +816,26 @@ export async function runTui({ adapterName = 'local' } = {}) {
       await refresh();
       const b = s.balances || {};
       s.info = ['BALANCES', '', `adapter       ${s.adapterLabel}`, `wallet        ${s.address || '—'}`,
-        `tBNB          ${s.tbnb}`, `public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : b.public ?? '—'}`,
-        `confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential ?? '—'}`,
+        `tBNB          ${s.tbnb}`, `public        ${typeof b.public === 'number' ? formatMoney(b.public) : b.public ?? '—'}`,
+        `confidential  ${typeof b.confidential === 'number' ? formatMoney(b.confidential) : b.confidential ?? '—'}`,
         ...(currentAdapter === 'zama' ? [`rpc           ${displayRpcUrl(s.rpcUrl)}`] : [])];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'ledger') {
+      s.activity = [...(s.adapter.history || [])].reverse();
+      s.ledgerFilter = parsed.query || '';
+      s.selectedActivity = 0;
+      const q = s.ledgerFilter.toLowerCase();
+      const rows = s.activity.filter((a) => !q
+        || `${a.type} ${a.status} ${a.recipient || ''} ${a.id}`.toLowerCase().includes(q));
+      s.info = [`LEDGER TRAIL${q ? ` — search "${parsed.query}"` : ''}`, '',
+        ...(rows.length ? rows.slice(0, 10).map((a) => {
+          const id = /^0x[0-9a-fA-F]{64}$/.test(a.id || '')
+            ? txLink(a.id, a.id.slice(0, 10) + '…' + a.id.slice(-6)) : (a.id || '');
+          return `${a.type} ${a.amount} ${a.status}  ${id}`;
+        }) : ['(no matching entries)']),
+        '', 'Esc back, then ↑↓ select in ledger trail and Enter for detail / tx hash.',
+        'Search: ledger <word>, e.g. ledger wrap · clear: ledger'];
       s.deck = 'info'; return draw();
     }
     if (parsed.action === 'policy') return startForm('policy');
@@ -983,7 +1005,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
           if (view.authorized) s.info.push(`auditor authorized, canSpend=${view.canSpend} (view-only)`);
         } catch { /* grant receipt already shown */ }
       }
-      s.deck = 'info';
+      s.activity = [...(s.adapter.history || [])].reverse();
+      s.selectedActivity = 0;
+      s.deck = 'info'; draw();
     } catch (e) {
       s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '',
         ...friendlyError(e, { context: r.action }).lines];

@@ -71,7 +71,7 @@ const env = loadEnv();
 if (!env.FHERMINAL_PRIVATE_KEY) throw new Error('FHERMINAL_PRIVATE_KEY missing in .env.local');
 const account = privateKeyToAccount(env.FHERMINAL_PRIVATE_KEY);
 const recipient = env.FHERMINAL_RECIPIENT_ADDRESS || '0xF25bb9B8895a06694A14eba77e10FF311d95DDA4';
-const rpc = env.BSC_TESTNET_RPC || 'https://data-seed-prebsc-1-s1.binance.org:8545';
+const rpc = env.BSC_TESTNET_RPC || 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 const pub = createPublicClient({ chain: bscTestnet, transport: http(rpc) });
 const wallet = createWalletClient({ account, chain: bscTestnet, transport: http(rpc) });
 

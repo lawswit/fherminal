@@ -12,7 +12,15 @@ Observed in ZAMA BSC TESTNET LIVE mode:
   feature chips visible
 - Balances — adapter `ZAMA BSC TESTNET LIVE`, RPC
   `https://data-seed-prebsc-1-s1.bnbchain.org:8545`, tBNB 0.0197,
-  sealed (confidential) $6.00, open (public) $1,010,084.00
+  sealed (confidential) $6.00. The BALANCES screenshot showed open
+  (public) $1,010,084.00 right after a `mint 1000000` agent command
+  (prior open balance $10,084.00 + 1,000,000 minted); a later on-chain
+  RPC check read USDCMock public balance 10,084, tBNB 0.0196977,
+  nonce 14 — so the current verified open balance is $10,084.00, and
+  the screenshot figure was the transient post-mint display, not a
+  formatting/concatenation bug. Balances now render with thousands
+  separators, mint receipts enter the ledger trail immediately, and
+  `ledger` / `history` / `trail` agent commands list/search entries.
 - Guard armed, auto-lock countdown running, copy-address button in rail
 
 Wallet address intentionally not reproduced in full here.

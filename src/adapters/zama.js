@@ -182,7 +182,8 @@ export class ZamaAdapter {
     const c = await this.#ctx(); await this.#requireFunded(c);
     const hash = await c.walletClient.writeContract({ address: this.config.usdcMockUnderlying, abi: [{ type: 'function', name: 'mint', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [] }], functionName: 'mint', args: [c.account.address, toBase(amount)] });
     const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
-    return { id: hash, status: receipt.status, type: 'mint', amount, at: new Date().toISOString() };
+    const entry = { id: hash, status: receipt.status, type: 'mint', amount, at: new Date().toISOString() };
+    this.history.push(entry); return entry;
   }
   async wrap(amount) {
     assertAmountValue(amount, 'wrap amount');

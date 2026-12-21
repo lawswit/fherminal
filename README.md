@@ -2,11 +2,11 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-42%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-66%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Website](https://lawswit.github.io/fherminal/) · [Docs](https://lawswit.github.io/fherminal/docs/) · [Download release](https://github.com/lawswit/fherminal/releases)**
+**[Website](https://lawswit.github.io/fherminal/) · [Docs](https://lawswit.github.io/fherminal/docs/) · [Download release](https://github.com/lawswit/fherminal/releases) · [Security policy](SECURITY.md)**
 
 ![FHErminal TUI cipher deck](docs/img/04-main.png)
 
@@ -177,14 +177,14 @@ adapter.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,095,040 bytes
-  UPX-packed, alongside the standard 103,673,856-byte build in v0.2.2)
-- [x] Torrent download with magnet link and webseed (v0.2.2)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,096,064 bytes
+  UPX-packed, alongside the standard 103,675,392-byte build in v0.2.3)
+- [x] Torrent download with magnet link and webseed (v0.2.3)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat commands with feature chips and manual typing (`shield 100`, `send 900`)
+- [x] Agent chat commands with feature chips and manual typing (`shield 100`, `send 900`, `ledger`, `ledger wrap` / `history` / `trail` with optional search)
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
-- [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search
+- [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)
 - [x] BSC testnet RPC fallback chain with human-readable network errors (v0.2.2)
 - [x] Windows packaged `.exe` live Zama mode verified on a real Windows machine (v0.2.2 PASS: mint, wrap, confidential send, agent chat, live balances)
 
@@ -211,6 +211,13 @@ adapter.
   machine (v0.2.2, 2026-12-21: mint, wrap, confidential send, agent chat,
   and live balances all passed; see `evidence/windows-live-v0.2.2.md`).
   The script distribution needs Node >= 22 on every platform.
+
+## Security
+
+Found a bug? See [SECURITY.md](SECURITY.md) — report privately via GitHub
+Security Advisories. Rewards are paid in testnet USDCMock (mock token, no
+real-money value): Critical 500,000 · High 100,000 · Medium 25,000 ·
+Low 5,000 USDCMock.
 
 ## License
 
