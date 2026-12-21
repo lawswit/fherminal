@@ -42,6 +42,32 @@ controls before any confidential send broadcasts:
 3. **Auditor selective disclosure** — an explicitly granted auditor can view
    balances/history and can never spend. Strangers see handles, not amounts.
 
+## Why FHErminal (judge map)
+
+Most confidential-finance demos stop at one encrypted action: a swap, a
+payroll run, a sealed bid. FHErminal is the wallet layer those actions need
+every day — and the layer where confidentiality actually breaks in practice:
+metadata correlation, an agent with valid keys spending without bounds, and
+compliance that demands visibility without handing over control.
+
+| Judging lens | What is live today | Evidence |
+|---|---|---|
+| FHE correctness | ERC-7984 shield / confidential transfer / unshield on BSC testnet; recipient decrypts exactly 37.5; encrypted `euint64` cap comparison `FHE.le` verdict true at 50, false at 300 | [`evidence/proof-loop.md`](evidence/proof-loop.md), [`evidence/fhe-guard.md`](evidence/fhe-guard.md) |
+| No plaintext leakage | Amounts/balances are ciphertext handles on-chain; leak-check scores the metadata FHE cannot hide (timing, wrap correlation, recipient reuse, round amounts, RPC exposure) before broadcast | `src/core/leakcheck.js`, demo beat |
+| Selective disclosure | Auditor ACL grant -> auditor decrypts owner balance 54.5 -> auditor cannot spend (`isOperator=false`, transfer fails) -> revoke -> decrypt fails | [`evidence/auditor-acl.md`](evidence/auditor-acl.md) |
+| Product usefulness | Terminal-first wallet: dual balances, agent chat commands, address book, ledger search, QR export, auto-lock, RPC fallback, Windows exe live-verified | [`evidence/windows-live-v0.2.2.md`](evidence/windows-live-v0.2.2.md) |
+| UX of encrypted state | Sealed/open/system deck, guard rejection in plain language, clickable tx hashes, honest simulation labeling, 66 deterministic tests | `npm test` |
+| Mainnet readiness | Adapter isolation (chain config in one place), encrypted keystore, Sourcify exact-match contracts, security policy; remaining gaps listed under Known limits, not hidden | [`SECURITY.md`](SECURITY.md) |
+
+### Who can decrypt what
+
+| Data | Public | Recipient | Owner | Granted auditor |
+|---|---|---|---|---|
+| Confidential balance | handle only | own only | yes | yes, until expiry/revoke |
+| Transfer amount | handle only | own receipt | yes | balance scope only |
+| Addresses / timing / wrap events | yes | yes | yes | yes |
+| Spend authority | no | own funds only | yes | **never** |
+
 ## Status: live proof on BSC testnet
 
 Full loop executed on BSC testnet (chain 97), 2026-12-21. Details and full
@@ -152,7 +178,7 @@ src/config.js         Chain/token/relayer configuration
 contracts/            FHErminalPolicy.sol + deployed artifact (ABI/bytecode)
 evidence/             Proof-loop and contract-deploy evidence with tx hashes
 scripts/              Proof loop, contract deploy, packaging
-test/                 42 deterministic tests (core + TUI/keystore)
+test/                 66 deterministic tests (core + TUI/keystore)
 web/                  Single-file interactive web demo
 ```
 

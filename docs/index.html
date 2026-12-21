@@ -371,10 +371,11 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     <figcaption><b>Step 9.</b> A granted auditor sees the sealed balance and history with <code>canSpend false</code> — selective disclosure with no path to move funds.</figcaption>
   </figure>
   <div class="callout">
-    <p><strong>NOT VERIFIED yet:</strong> mirroring auditor grants into the
-    on-chain Zama ACL. The grant registry exists on chain in
-    <code>FHErminalPolicy</code>; ACL-level decryption rights are still being
-    wired and are labeled honestly until proven.</p>
+    <p><strong>LIVE VERIFIED on BSC testnet:</strong> auditor grants mirror
+    into the on-chain Zama ACL — grant, auditor decrypt of the owner balance
+    (54.5), a failed auditor spend attempt, and revoke after which decryption
+    fails again. History disclosure remains client-side; balance decryption
+    is the ACL-scoped part.</p>
   </div>
 </section>
 
@@ -472,9 +473,28 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   </ul>
   <div class="callout">
     <p>FHErminal is testnet software under active development. Auditor ACL
-    mirroring on chain is NOT VERIFIED, the policy contract compares plaintext
-    caps today, and mainnet readiness is roadmap — not a claim.</p>
+    delegation is live-verified on BSC testnet (grant, auditor decrypt,
+    cannot spend, revoke), and the FHE guard compares an encrypted
+    <code>euint64</code> cap homomorphically. Honest limits remain: the guard
+    verdict is advisory to the client today, daily cap and allowlist are a
+    plaintext mirror, and mainnet readiness is roadmap — not a claim.</p>
   </div>
+</section>
+
+<section id="decrypt-matrix">
+  <h2>Who Can Decrypt What</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Data</th><th>Public</th><th>Recipient</th><th>Owner</th><th>Granted auditor</th></tr></thead>
+    <tbody>
+      <tr><td>Confidential balance</td><td>handle only</td><td>own only</td><td>yes</td><td>yes, until expiry/revoke</td></tr>
+      <tr><td>Transfer amount</td><td>handle only</td><td>own receipt</td><td>yes</td><td>balance scope only</td></tr>
+      <tr><td>Addresses / timing / wrap events</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+      <tr><td>Spend authority</td><td>no</td><td>own funds only</td><td>yes</td><td><strong>never</strong></td></tr>
+    </tbody>
+  </table></div>
+  <p>Evidence: auditor ACL grant, decrypt of 54.5, failed spend attempt, and
+  revoke were all exercised live on BSC testnet; the encrypted-cap FHE guard
+  returned true at 50 and false at 300 against an encrypted cap of 250.</p>
 </section>
 
 <section id="security-policy">
