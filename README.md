@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-68%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-72%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -101,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 68 tests, deterministic, no network
+npm test          # 72 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
@@ -177,7 +177,7 @@ src/config.js         Chain/token/relayer configuration
 contracts/            FHErminalPolicy.sol + deployed artifact (ABI/bytecode)
 evidence/             Proof-loop and contract-deploy evidence with tx hashes
 scripts/              Proof loop, contract deploy, packaging
-test/                 68 deterministic tests (core + TUI/keystore)
+test/                 72 deterministic tests (core + TUI/keystore)
 web/                  Single-file interactive web demo
 ```
 
@@ -235,6 +235,7 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] Metadata leak-check before broadcasting a confidential send
 - [x] Auditor ACL on-chain: grant, auditor decrypt, cannot spend, revoke
 - [x] FHE guard contract with encrypted `euint64` cap comparison
+- [x] GuardV3 allowlist recipient on-chain select-to-zero + agent expiry + auditor revoke (handle rotation) live — `evidence/fhe-guard-v3.md`; GuardV2 Sourcify exact_match matchId 62806688
 - [x] GuardV2 ENFORCED encrypted cap + daily budget decrement on-chain (operator path, overspend/budget-exhausted transfers 0, agent spend path, auditor view) — `evidence/fhe-guard-v2.md`
 - [x] Web demo with labeled simulation and live testnet wallet mode
 - [x] Documentation site with step-by-step screenshots
