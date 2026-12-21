@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-66%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-68%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -101,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 67 tests, deterministic, no network
+npm test          # 68 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
@@ -177,13 +177,52 @@ src/config.js         Chain/token/relayer configuration
 contracts/            FHErminalPolicy.sol + deployed artifact (ABI/bytecode)
 evidence/             Proof-loop and contract-deploy evidence with tx hashes
 scripts/              Proof loop, contract deploy, packaging
-test/                 67 deterministic tests (core + TUI/keystore)
+test/                 68 deterministic tests (core + TUI/keystore)
 web/                  Single-file interactive web demo
 ```
 
 The adapter interface isolates chain configuration: the same policy,
 leak-check, CLI, and TUI run against the local simulation or the live Zama
 adapter.
+
+## Agent chat — every wallet feature, one line
+
+Press `a` in the TUI. Chips and help come from one source (`AGENT_EXAMPLES`),
+every transaction still passes the seal check and Enter confirmation, and
+every live action returns its full tx hash, clickable to BscScan, in the
+receipt and the chat. Simulation receipts say simulated and carry no fake hash.
+
+```
+balance                 mint 100            faucet 100
+shield 100              seal 100            send 0x… 50
+send alice 50           unseal 200          unwrap 200
+guard cap 250           guard budget 70     guard operator 1
+guard agent 0x…         guard spend 0x… 50  guard remaining
+guard auditor 0x…       leak-check 137.5
+auditor grant 0x…       auditor view 0x…    auditor revoke 0x…
+auditor status 0x…      ledger              history wrap
+book                    book add alice 0x…  book remove alice
+policy                  live                simulation          help
+```
+
+GuardV2 (`0xabddf16203a39311ec209d54d23e1e2b2d856b5e`) enforces the encrypted
+cap and daily budget on-chain: overspend or an exhausted budget transfers
+exactly 0, with no revert leaking the verdict. Evidence:
+[`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md).
+
+## Download v0.2.4
+
+| File | Bytes | sha256 |
+| --- | ---: | --- |
+| FHErminal.exe | 103,691,776 | `5a8ac46ac4c34935d081dc88bf28a61ee10d164553bc48ff10839460038decd9` |
+| FHErminal-small.exe | 27,620,864 | `7958ecdfe5759e154fc5609126f4e86a85497a4473988e4ff13069de94e594aa` |
+| fherminal-script.zip | 303,676 | `a4496ab97b47b6d7b55f7322b781b5571649aee7edb9c0c2327107dd9e55afe5` |
+| fherminal-script.tar.gz | 302,066 | `9a5882e5a206180196224917fb233b52383fa69f465dc2c69d791c76d6654c38` |
+| fherminal.torrent | 10,753 | `24a440a44dfbb86453c4b47ca5cbc724739b6e9eea596cc21f92e7a290718d96` |
+
+Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.4 ·
+Torrent magnet and webseed: [TORRENT.md](TORRENT.md). macOS binary is
+coming soon; the script release runs on macOS with Node.js >= 22.
 
 ## Roadmap
 
@@ -203,11 +242,11 @@ adapter.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,096,064 bytes
-  UPX-packed, alongside the standard 103,675,392-byte build in v0.2.3)
-- [x] Torrent download with magnet link and webseed (v0.2.3)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,620,864 bytes
+  UPX-packed, alongside the standard 103,691,776-byte build in v0.2.4)
+- [x] Torrent download with magnet link and webseed (v0.2.4)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat commands with feature chips and manual typing (`shield 100`, `send 900`, `ledger`, `ledger wrap` / `history` / `trail` with optional search)
+- [x] Agent chat complete in v0.2.4: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)

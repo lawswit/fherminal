@@ -166,9 +166,43 @@ export function parseAgentCommand(text) {
   if (['leak-check', 'leakcheck', 'leak'].includes(cmd)) {
     return needAmount('leak-check') || { action: 'leak', amount, note: `agent: leak-check a planned send of ${amount}` };
   }
+  if (cmd === 'guard') {
+    const sub = (parts[1] || '').toLowerCase();
+    if (sub === 'remaining') return { action: 'guard-remaining', note: 'agent: guard remaining daily budget (decrypted by owner)' };
+    if (sub === 'operator') return { action: 'guard-operator', amount: amount ?? 1, note: `agent: authorize GuardV2 operator for ${amount ?? 1} day(s)` };
+    if (['cap', 'budget'].includes(sub)) {
+      return needAmount(`guard ${sub}`) || { action: `guard-${sub}`, amount, note: `agent: set encrypted guard ${sub} ${amount} (enforced on-chain, overspend transfers 0)` };
+    }
+    if (['agent', 'auditor'].includes(sub)) {
+      if (!addr) return { error: `guard ${sub} needs an address, e.g. guard ${sub} 0x…` };
+      return { action: `guard-${sub}`, recipient: addr, note: `agent: guard ${sub} ${addr}` };
+    }
+    if (sub === 'spend') {
+      const bad = needAmount('guard spend'); if (bad) return bad;
+      if (addr) return { action: 'guard-spend', amount, recipient: addr, note: `agent: guard spend ${amount} to ${addr} (cap+budget enforced, overspend = 0)` };
+      const nameTok = parts.slice(2).find((x) => !/^\d+(\.\d+)?$/.test(x) && x.toLowerCase() !== 'to');
+      if (nameTok) return { action: 'guard-spend', amount, recipientName: nameTok, note: `agent: guard spend ${amount} to ${nameTok} (address book)` };
+      return { error: 'guard spend needs a recipient, e.g. guard spend 0x… 50' };
+    }
+    return { error: 'guard needs cap|budget|operator|agent|spend|remaining|auditor, e.g. guard cap 250' };
+  }
+  if (['book', 'contacts', 'addressbook'].includes(cmd)) {
+    const sub = (parts[1] || 'list').toLowerCase();
+    if (sub === 'list') return { action: 'book-list', note: 'agent: show address book' };
+    if (sub === 'add') {
+      const name = parts[2];
+      if (!name || !addr) return { error: 'book add needs name and address, e.g. book add alice 0x…' };
+      return { action: 'book-add', recipient: addr, recipientName: name, note: `agent: address book add ${name} ${addr}` };
+    }
+    if (['remove', 'delete', 'rm'].includes(sub)) {
+      if (!parts[2]) return { error: 'book remove needs a name, e.g. book remove alice' };
+      return { action: 'book-remove', recipientName: parts[2], note: `agent: address book remove ${parts[2]}` };
+    }
+    return { error: 'book needs list|add|remove, e.g. book add alice 0x…' };
+  }
   if (cmd === 'auditor') {
     const sub = (parts[1] || '').toLowerCase();
-    if (!['grant', 'view'].includes(sub)) return { error: 'auditor needs grant or view, e.g. auditor grant 0x…' };
+    if (!['grant', 'view', 'revoke', 'status'].includes(sub)) return { error: 'auditor needs grant|view|revoke|status, e.g. auditor grant 0x…' };
     if (!addr) return { error: `auditor ${sub} needs an address, e.g. auditor ${sub} 0x…` };
     return { action: 'auditor', recipient: addr, auditorAction: sub, note: `agent: auditor ${sub} ${addr} (view-only, cannot spend)` };
   }
@@ -189,8 +223,10 @@ export function parseAgentCommand(text) {
   return { error: `unknown command "${cmd}" — try help` };
 }
 export const AGENT_EXAMPLES = [
-  'shield 100', 'send 0x… 50', 'send 900', 'unseal 200', 'balance',
-  'leak-check 137.5', 'auditor grant 0x…', 'mint 100', 'ledger', 'ledger wrap', 'policy', 'live', 'simulation', 'help',
+  'balance', 'mint 100', 'faucet 100', 'shield 100', 'seal 100', 'send 0x… 50', 'send alice 50', 'unseal 200', 'unwrap 200',
+  'guard cap 250', 'guard budget 70', 'guard operator 1', 'guard agent 0x…', 'guard spend 0x… 50', 'guard remaining', 'guard auditor 0x…',
+  'leak-check 137.5', 'auditor grant 0x…', 'auditor view 0x…', 'auditor revoke 0x…', 'auditor status 0x…',
+  'ledger', 'history wrap', 'book', 'book add alice 0x…', 'book remove alice', 'policy', 'live', 'simulation', 'help',
 ];
 /** Chat chips = exactly the help examples (single source, never drift).
  *  Chips with … fill the input for editing; complete chips run on Enter. */
@@ -822,6 +858,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.deck = 'info'; return draw();
     }
     if (parsed.action === 'ledger') {
+      s.chat = [...(s.chat || []), { who: 'agent', text: isTx
+        ? `${r.action} OK tx ${receipt.id} https://testnet.bscscan.com/tx/${receipt.id}`
+        : `${r.action} OK simulated receipt ${receipt.id} (no tx hash)` }].slice(-20);
       s.activity = [...(s.adapter.history || [])].reverse();
       s.ledgerFilter = parsed.query || '';
       s.selectedActivity = 0;
@@ -836,6 +875,33 @@ export async function runTui({ adapterName = 'local' } = {}) {
         }) : ['(no matching entries)']),
         '', 'Esc back, then ↑↓ select in ledger trail and Enter for detail / tx hash.',
         'Search: ledger <word>, e.g. ledger wrap · clear: ledger'];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'book-list') {
+      s.info = ['ADDRESS BOOK', '', ...(s.addressBook.length
+        ? s.addressBook.map((e) => `${e.name || '(unnamed)'}  ${e.address}`) : ['(empty — book add alice 0x…)'])];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'book-add') {
+      const entry = { name: parsed.recipientName.slice(0, 32), address: parsed.recipient };
+      const i = s.addressBook.findIndex((e) => e.address.toLowerCase() === parsed.recipient.toLowerCase());
+      if (i >= 0) s.addressBook[i] = entry; else s.addressBook.push(entry);
+      persist(); s.chat.push({ who: 'agent', text: `address book: ${entry.name} saved` });
+      s.info = ['ADDRESS BOOK', '', `${entry.name}  ${entry.address}`]; s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'book-remove') {
+      const before = s.addressBook.length;
+      s.addressBook = s.addressBook.filter((e) => (e.name || '').toLowerCase() !== parsed.recipientName.toLowerCase());
+      persist();
+      s.info = ['ADDRESS BOOK', '', s.addressBook.length < before ? `removed ${parsed.recipientName}` : `no entry named ${parsed.recipientName}`];
+      s.deck = 'info'; return draw();
+    }
+    if (parsed.action === 'guard-remaining') {
+      try {
+        const r = await s.adapter.guardRemaining();
+        s.info = ['GUARD REMAINING', '', `guard         ${r.guard}`, `remaining     ${r.remainingToday ?? 'not set'}`,
+          currentAdapter === 'zama' ? 'Decrypted by owner from encrypted on-chain budget.' : 'SIMULATED — local adapter, no tx hash.'];
+      } catch (e) { s.info = [paint(C.red, 'GUARD REMAINING FAILED'), '', ...friendlyError(e, { context: 'guard remaining' }).lines]; }
       s.deck = 'info'; return draw();
     }
     if (parsed.action === 'policy') return startForm('policy');
@@ -866,7 +932,19 @@ export async function runTui({ adapterName = 'local' } = {}) {
     } else if (parsed.action === 'auditor') {
       mkForm('auditor', [
         { key: 'recipient', label: 'Auditor', value: parsed.recipient },
-        { key: 'action', label: 'Grant/view', value: parsed.auditorAction }]);
+        { key: 'action', label: 'Grant/view/revoke/status', value: parsed.auditorAction }]);
+    } else if (parsed.action.startsWith('guard-')) {
+      let recipient = parsed.recipient || '';
+      if (parsed.recipientName) {
+        recipient = resolveRecipient(parsed.recipientName);
+        if (!ADDRESS_RE.test(recipient || '')) {
+          s.chat.push({ who: 'agent', text: `no address book entry "${parsed.recipientName}" — book add ${parsed.recipientName} 0x… first` });
+          s.error = `unknown recipient name "${parsed.recipientName}"`; return draw();
+        }
+      }
+      mkForm(parsed.action, [
+        ...(recipient ? [{ key: 'recipient', label: 'Recipient', value: recipient }] : []),
+        ...(parsed.amount !== undefined ? [{ key: 'amount', label: 'Amount', value: String(parsed.amount) }] : [])]);
     } else {
       mkForm(parsed.action, [{ key: 'amount', label: 'Amount', value: String(parsed.amount) }]);
     }
@@ -947,9 +1025,14 @@ export async function runTui({ adapterName = 'local' } = {}) {
     if (action === 'auditor') {
       if (!ADDRESS_RE.test(v.recipient || '')) return fail('auditor address must be 0x + 40 hex characters');
       const act = (v.action || 'grant').toLowerCase();
-      if (act.startsWith('v')) return showAuditorView(v.recipient);
-      if (!act.startsWith('g')) return fail('action must be grant or view');
-      s.review = { action, amount: 0, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict: null, leak: null, note: s.agentReviewNote || '' }; s.agentReviewNote = '';
+      if (act.startsWith('v') || act.startsWith('s')) return showAuditorView(v.recipient);
+      if (!act.startsWith('g') && !act.startsWith('r')) return fail('action must be grant, view, revoke, or status');
+      s.review = { action: act.startsWith('r') ? 'auditor-revoke' : action, amount: 0, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict: null, leak: null, note: s.agentReviewNote || '' }; s.agentReviewNote = '';
+      s.deck = 'review'; return draw();
+    } else if (action.startsWith('guard-')) {
+      if (v.recipient && !ADDRESS_RE.test(v.recipient)) return fail('recipient must be 0x + 40 hex characters');
+      if (v.amount !== undefined && (!Number.isFinite(amount) || amount <= 0)) return fail('amount must be a positive number');
+      s.review = { action, amount: amount || 0, recipient: v.recipient, adapterLabel: s.adapterLabel, verdict: null, leak: null, note: s.agentReviewNote || '' }; s.agentReviewNote = '';
     } else {
       if (!Number.isFinite(amount) || amount <= 0) return fail('amount must be a positive number');
       if (action === 'send' && !ADDRESS_RE.test(v.recipient || '')) {
@@ -988,6 +1071,13 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (r.action === 'unwrap') receipt = await s.adapter.unwrap(r.amount);
       else if (r.action === 'auditor') receipt = await s.adapter.grantAuditor(r.recipient);
       else if (r.action === 'mint') receipt = await s.adapter.mint(r.amount);
+      else if (r.action === 'auditor-revoke') receipt = await s.adapter.revokeAuditor(r.recipient);
+      else if (r.action === 'guard-cap') receipt = await s.adapter.guardSetCap(r.amount);
+      else if (r.action === 'guard-budget') receipt = await s.adapter.guardSetDailyBudget(r.amount);
+      else if (r.action === 'guard-operator') receipt = await s.adapter.guardAuthorizeOperator(r.amount || 1);
+      else if (r.action === 'guard-agent') receipt = await s.adapter.guardSetAgent(r.recipient);
+      else if (r.action === 'guard-auditor') receipt = await s.adapter.guardGrantAuditorView(r.recipient);
+      else if (r.action === 'guard-spend') receipt = await s.adapter.guardSpend(r.recipient, r.amount);
       if (r.recipient && ADDRESS_RE.test(r.recipient)
         && !s.addressBook.some((e) => e.address.toLowerCase() === r.recipient.toLowerCase())) {
         s.addressBook.push({ name: '', address: r.recipient });
@@ -995,7 +1085,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const isTx = /^0x[0-9a-fA-F]{64}$/.test(receipt.id || '');
       if (isTx) s.lastTx = receipt.id;
       s.info = [`${r.action.toUpperCase()} OK`, '',
-        isTx ? `tx       ${txLink(receipt.id, receipt.id.slice(0, 18) + '…' + receipt.id.slice(-8))}` : `receipt  ${receipt.id}`,
+        isTx ? `tx       ${txLink(receipt.id, receipt.id)}` : `receipt  ${receipt.id}`,
         ...(isTx ? [paint(C.dim, 'Ctrl+click / click the hash -> testnet.bscscan.com')] : []),
         `status   ${receipt.status}`,
         receipt.status === 'simulated' ? 'SIMULATED — local adapter, no tx hash.' : 'LIVE — BSC testnet tx above.'];

@@ -845,3 +845,29 @@ test('agent ledger/history/trail parser with optional search', async () => {
   assert.ok(AGENT_EXAMPLES.includes('ledger'));
   assert.ok(AGENT_CHIPS.some((c) => c.label === 'ledger' && c.complete));
 });
+
+test('agent chat complete: guard, book, auditor revoke/status, tx hash receipt', async () => {
+  const { parseAgentCommand, AGENT_EXAMPLES, AGENT_CHIPS } = await import('../src/tui/app.js');
+  const A = '0x1111111111111111111111111111111111111111';
+  assert.equal(parseAgentCommand('guard cap 250').action, 'guard-cap');
+  assert.equal(parseAgentCommand('guard budget 70').amount, 70);
+  assert.equal(parseAgentCommand('guard operator 1').action, 'guard-operator');
+  assert.equal(parseAgentCommand(`guard agent ${A}`).recipient, A);
+  assert.equal(parseAgentCommand(`guard spend ${A} 50`).action, 'guard-spend');
+  assert.equal(parseAgentCommand('guard spend alice 50').recipientName, 'alice');
+  assert.equal(parseAgentCommand('guard remaining').action, 'guard-remaining');
+  assert.equal(parseAgentCommand(`guard auditor ${A}`).action, 'guard-auditor');
+  assert.ok(parseAgentCommand('guard bogus').error);
+  assert.equal(parseAgentCommand('book').action, 'book-list');
+  assert.equal(parseAgentCommand(`book add alice ${A}`).recipientName, 'alice');
+  assert.equal(parseAgentCommand('book remove alice').action, 'book-remove');
+  assert.equal(parseAgentCommand(`auditor revoke ${A}`).auditorAction, 'revoke');
+  assert.equal(parseAgentCommand(`auditor status ${A}`).auditorAction, 'status');
+  for (const e of ['balance','mint 100','shield 100','send alice 50','unseal 200','guard cap 250','guard remaining','leak-check 137.5','ledger','book','policy','live','simulation','help'])
+    assert.ok(AGENT_EXAMPLES.includes(e), e);
+  assert.equal(AGENT_CHIPS.length, AGENT_EXAMPLES.length);
+  const src = await import('node:fs').then(fs => fs.readFileSync(new URL('../src/tui/app.js', import.meta.url), 'utf8'));
+  assert.ok(src.includes('txLink(receipt.id, receipt.id)'), 'full clickable tx hash');
+  assert.ok(src.includes('https://testnet.bscscan.com/tx/${receipt.id}'), 'chat BscScan link');
+  assert.ok(src.includes('no tx hash'), 'simulation honest');
+});
