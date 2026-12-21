@@ -433,3 +433,30 @@ test('GuardV2 local simulation: cap+budget select-to-zero, decrement, exhausted'
   assert.equal(a.guardSpend(to, 1).transferred, 0); // budget exhausted
   assert.equal(a.balances().confidential, 930);
 });
+
+test('zama mint/guard writes throw on reverted receipt, never report OK', async () => {
+  // Mock ctx seam: preset _ctx so #ctx() returns it without key/network.
+  const hash = '0x' + 'a'.repeat(64);
+  const mock = (status) => {
+    const z = new ZamaAdapter({ loadEnv: false, privateKey: null });
+    z._ctx = {
+      rpcUrl: 'mock://local',
+      account: { address: TO },
+      walletClient: { writeContract: async () => hash },
+      publicClient: {
+        getBalance: async () => 1n,
+        waitForTransactionReceipt: async () => ({ status }),
+      },
+    };
+    return z;
+  };
+  const reverted = mock('reverted');
+  await assert.rejects(() => reverted.mint(10), /mint transaction reverted on-chain/);
+  await assert.rejects(() => reverted.guardSetAgent(TO), /guard-set-agent transaction reverted on-chain/);
+  await assert.rejects(() => reverted.guardAuthorizeOperator(1), /guard-operator transaction reverted on-chain/);
+  // Reverted entries stay in history honestly marked, not as success.
+  assert.deepEqual(reverted.history.map((h) => h.status), ['reverted', 'reverted', 'reverted']);
+  const ok = mock('success');
+  assert.equal((await ok.mint(10)).status, 'success');
+  assert.equal((await ok.guardSetAgent(TO)).status, 'success');
+});

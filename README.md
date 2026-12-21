@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -101,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 77 tests, deterministic, no network
+npm test          # 82 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
@@ -210,17 +210,17 @@ cap and daily budget on-chain: overspend or an exhausted budget transfers
 exactly 0, with no revert leaking the verdict. Evidence:
 [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md).
 
-## Download v0.2.6
+## Download v0.2.7
 
 | File | Bytes | sha256 |
 | --- | ---: | --- |
-| FHErminal.exe | 103,704,064 | `615e133793c81d2d082f4073799abb64809c6512efbcb2e6d623d85adec8beb1` |
-| FHErminal-small.exe | 27,100,672 | `ffd2f1b040723bb97fca7d7945815f94960765a190bc643de03ec4d67407a590` |
-| fherminal-script.zip | 306,514 | `632c0494159ccad6d08ff8a45e56b274d6ced8b2e699b8e7bc01b185ca91b3d6` |
-| fherminal-script.tar.gz | 304,939 | `da2cea89813da5a56c404e891f8c677acbe79c4f951a488db8e094d8802e0a94` |
-| fherminal.torrent | 10,663 | `1411a10a25adc508927b387887362b477cda63ed35472e052079d5eb0b677449` |
+| FHErminal.exe | 103,727,104 | `7f78f2ebaff532bdbab546b2af35c9cfbdd70d4f5878ad95032ddcd7fcc276c2` |
+| FHErminal-small.exe | 27,105,280 | `4bfc9058af425cf20b15592dca3decba35dad23aae0099a86595efccee6011be` |
+| fherminal-script.zip | 311,071 | `499cb42dd464e0a2a738905c68207d35135de3d4e4002a4cfb3bb00550ec72c7` |
+| fherminal-script.tar.gz | 309,503 | `97374b343ed07f485a54c38c1e18c59c6498b900d2dca1cff415fb50e17c13b9` |
+| fherminal.torrent | 10,663 | `7feba3ad216de9923ba7f922ee42d0409bd120d222253cbde989f5649cad53d1` |
 
-Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.6 ·
+Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.7 ·
 Torrent magnet and webseed: [TORRENT.md](TORRENT.md). macOS binary is
 coming soon; the script release runs on macOS with Node.js >= 22.
 
@@ -243,11 +243,11 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,100,672 bytes
-  UPX-packed, alongside the standard 103,704,064-byte build in v0.2.6)
-- [x] Torrent download with magnet link and webseed (v0.2.6)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,105,280 bytes
+  UPX-packed, alongside the standard 103,727,104-byte build in v0.2.7)
+- [x] Torrent download with magnet link and webseed (v0.2.7)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat complete in v0.2.6: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
+- [x] Agent chat complete in v0.2.7: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)
@@ -259,7 +259,7 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] Brand kit in `docs/brandkit/` and `docs/BRANDKIT.md`; Contact Private links to GitHub Security
 - [x] Web live-wallet e2e verified (connect chain 97, mint, shield, decrypt, unshield, finalize) — `evidence/web-live-wallet-e2e.md`
 - [x] Tx hash click fix (OSC8 wrap/trunc, chat/ledger/receipt clickable)
-- [x] Auto-update (v0.2.6): press `z` in navigate to check GitHub releases; a newer build downloads automatically with a percentage, SHA-256 is verified against the digest GitHub publishes, then FHErminal restarts into the new version. No checksum match = nothing installs
+- [x] Auto-update (v0.2.7): press `z` in navigate to check GitHub releases; a newer build downloads automatically with a percentage, SHA-256 is verified against the digest GitHub publishes, then FHErminal restarts into the new version. No checksum match = nothing installs
 
 ### Planned
 
