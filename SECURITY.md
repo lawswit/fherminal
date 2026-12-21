@@ -61,3 +61,9 @@ impact, no access to other people's data or funds, no mainnet activity, and
 private reporting first — will not be treated as unauthorized access by the
 project. If you are unsure whether a test is in scope, ask through the
 private report channel before running it.
+
+## Contact
+
+**Contact Private – Submit via Security and Quality**
+
+GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information.
