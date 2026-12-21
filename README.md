@@ -272,8 +272,10 @@ coming soon; the script release runs on macOS with Node.js >= 22.
   policy + plaintext policy-contract mirror.
 - Auditor ACL delegation covers balance decryption; history disclosure stays
   client-side.
-- The web live-wallet path is implemented but not yet verified end-to-end in a
-  real browser wallet; the simulation mode is fully tested.
+- The web live-wallet path is LIVE VERIFIED end-to-end in Chromium with an
+  injected EIP-1193 provider (connect chain 97, mint, shield, decrypt,
+  unshield — 5 real BSC testnet txs; see `evidence/web-live-wallet-e2e.md`).
+  A MetaMask extension UI itself was not driven.
 - Windows packaged `.exe` live Zama mode is verified on a real Windows
   machine (v0.2.2, 2026-12-21: mint, wrap, confidential send, agent chat,
   and live balances all passed; see `evidence/windows-live-v0.2.2.md`).
