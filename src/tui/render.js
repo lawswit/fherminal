@@ -473,7 +473,7 @@ export function reviewLines(r, inner) {
   return lines;
 }
 
-export const VERSION_LABEL = 'v0.2.7';
+export const VERSION_LABEL = 'v0.2.8';
 export function progressBar(pct, w = 24, tick = 0) {
   const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * w);
   const cells = Array.from({ length: w }, (_, i) => {

@@ -28,7 +28,7 @@ chmodSync(join(stage, 'fherminal.mjs'), 0o755);
 
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: 'fherminal',
-  version: '0.2.7',
+  version: '0.2.8',
   description: 'Terminal-first confidential wallet on BNB Chain (Zama FHE, BSC testnet). Script distribution — needs Node >= 22.',
   type: 'module',
   license: 'MIT',

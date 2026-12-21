@@ -358,7 +358,7 @@ node fherminal.mjs send 0xRecipient… 900
   <pre><code>node fherminal.mjs leak-check 1000 --wrap-amount 1000 --minutes-since-wrap 5
 # leak score HIGH 85/100 — vary the amount and wait before sending</code></pre>
   <figure class="shot">
-    <img src="img/08-leak-check.png" alt="FHErminal TUI leak-check result scoring HIGH 60 of 100 with metadata warnings" loading="lazy" width="1232" height="832">
+    <img src="img/08-leak-check.png" alt="FHErminal TUI leak-check result scoring HIGH 85 of 100 with metadata warnings" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 8.</b> Leak-check explains its score in plain language: sending exactly the amount you just wrapped lets an observer correlate the two public events, even though both amounts stay encrypted.</figcaption>
   </figure>
   <p>Flags: <code>--wrap-amount &lt;n&gt;</code>,
@@ -644,10 +644,18 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
 </section>
 <section id="roadmap-contributing">
 <h2>Roadmap &amp; Contributing</h2>
-<p><b>Auto-update (v0.2.7):</b> press <code>z</code> in navigate to check GitHub
+<p><b>Auto-update (v0.2.8):</b> press <code>z</code> in navigate to check GitHub
 releases. A newer build downloads automatically with a percentage, SHA-256 is
-verified against the digest GitHub publishes, then FHErminal restarts into the
-new version. No checksum match = nothing installs.</p>
+verified against the digest GitHub publishes, the downloaded build must report
+the exact embedded version, the running executable is replaced in place, then
+FHErminal restarts into the new version. No checksum/version match = nothing
+installs.</p>
+<p><b>Winter loading (v0.2.8):</b> every action shows staged progress such as
+<code>* winter unseal 200 ..... 40%</code> (1/20/40/70/100, synced to the real
+process). Back works everywhere: <code>Esc</code>, left arrow at the left edge,
+or clicking the visible <code>[ ← Back ]</code> button. The live Zama feed shows
+a local timestamp per transaction (from the block timestamp) with modern
+terminal pagination.</p>
 <p><b>Planned:</b> a Chrome extension wallet (dual public/confidential balances,
 guard caps, leak-check, auditor selective disclosure, dApp provider API) and a
 full web wallet beyond today's live demo mode (vault, shield/send/unshield,

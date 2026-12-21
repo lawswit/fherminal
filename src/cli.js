@@ -18,6 +18,7 @@ import { ZAMA_BSC_TESTNET } from './config.js';
 import { displayRpcUrl, friendlyError } from './core/network.js';
 import { listWallets, saveWallet, unlockWallet, walletPath, MIN_PASSWORD } from './tui/keystore.js';
 import { createHash } from 'node:crypto';
+import { CURRENT_VERSION, cleanupUpdateBackups } from './core/update.js';
 
 const DEMO_RECIPIENT = '0x1111111111111111111111111111111111111111';
 const DEMO_AUDITOR = '0x2222222222222222222222222222222222222222';
@@ -388,6 +389,7 @@ async function interactive(adapterName) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('the TUI needs an interactive terminal (TTY); use `demo` or a command like `dashboard` in scripts/pipes');
   }
+  cleanupUpdateBackups();
   const { runTui } = await import('./tui/app.js');
   await runTui({ adapterName });
 }
@@ -481,6 +483,10 @@ async function main() {
     case undefined:
       if (process.stdin.isTTY && process.stdout.isTTY) await interactive(adapterName);
       else console.log(HELP);
+      break;
+    case '--version': case '-v': case 'version':
+      expectCount(rest, 0, 'fherminal --version');
+      console.log(`FHErminal v${CURRENT_VERSION}`);
       break;
     case '--help': case '-h': case 'help':
       expectCount(rest, 0, 'node src/cli.js --help');

@@ -19,7 +19,7 @@ import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js
 import { loadState, saveState, snapshotSim, restoreSim, normalizeSettings, exportSettings, importSettings } from './state.js';
 import { qrAscii } from './qr.js';
 import { spawn, execFileSync } from 'node:child_process';
-import { CURRENT_VERSION, checkLatest, pickAsset, downloadVerified, restartCommand } from '../core/update.js';
+import { CURRENT_VERSION, checkLatest, pickAsset, downloadVerified, restartCommand, verifyEmbeddedVersion, installExecutable, isPackagedExecutable, recordUpdateState, restartArgs } from '../core/update.js';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
   renderMain, formatMoney, paletteLines, paletteRows, deckInnerWidth, setTheme, loadingLabel, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fieldLines, fitFrame, stripAnsi, visLen, LOGO_MINI, deckCapacity,
@@ -1465,7 +1465,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.amber, `New version ${tag} found — downloading ${asset.name}…`),
         'SHA-256 will be verified before anything installs.'];
       draw();
-      const { file, sha256 } = await downloadVerified(asset, {
+      const { file, sha256, cached } = await downloadVerified(asset, {
+        tag,
         onProgress: (pct) => {
           s.progress = pct; s.progressLabel = `Downloading ${tag} ${pct}%`;
           s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.amber, `Downloading ${tag} — ${pct}%`),
@@ -1475,22 +1476,53 @@ export async function runTui({ adapterName = 'local' } = {}) {
       });
       s.progress = 100; s.progressLabel = `Downloaded ${tag} 100%`;
       s.info = [paint(C.bold, 'AUTO-UPDATE'), '',
-        paint(C.green, `${tag} downloaded and SHA-256 verified.`),
+        paint(C.green, `${tag} ${cached ? 'already downloaded' : 'downloaded'} and SHA-256 verified.`),
         `sha256  ${sha256.slice(0, 16)}…${sha256.slice(-8)}`, '',
-        paint(C.amber, 'Restart FHErminal to see the new FHErminal you just downloaded.'),
-        paint(C.dim, 'Restarting automatically…')];
+        paint(C.dim, 'Verifying embedded version before install…')];
       draw();
-      if (process.env.FHERMINAL_NO_RESTART === '1') return;
       const rc = restartCommand(file);
       if (rc.extractTo) {
         const { mkdirSync } = await import('node:fs');
         mkdirSync(rc.extractTo, { recursive: true });
         execFileSync('tar', ['-x', '-f', file, '-C', rc.extractTo]);
+        if (!rc.cliExists()) throw new Error(`extracted bundle has no fherminal.mjs — not installed (${file})`);
+        await verifyEmbeddedVersion({ cmd: process.execPath, args: [rc.args[0], '--version'], expected: tag });
+      } else {
+        await verifyEmbeddedVersion({ cmd: file, expected: tag });
       }
-      setTimeout(() => {
-        quit();
-        try { spawn(rc.cmd, rc.args, { detached: true, stdio: 'inherit' }).unref(); } catch { /* downloaded file stays for manual restart */ }
-      }, 1500).unref?.();
+      // Replace the running executable in place (rename old -> .old-<pid>,
+      // staged new -> original path) so reopening the same shortcut/exe
+      // can never land on the old version and re-download in a loop.
+      let launch = rc; let backup = null;
+      if (/\.exe$/i.test(file) && isPackagedExecutable()) {
+        const installed = installExecutable({ downloaded: file, target: process.execPath, expectedSha256: sha256 });
+        backup = installed.backup;
+        launch = { cmd: installed.installed, args: restartArgs() };
+      }
+      recordUpdateState({ tag, sha256, file, installed: launch.cmd, status: 'installed' });
+      s.info = [paint(C.bold, 'AUTO-UPDATE'), '',
+        paint(C.green, `${tag} installed and embedded version verified.`),
+        `sha256  ${sha256.slice(0, 16)}…${sha256.slice(-8)}`, '',
+        paint(C.amber, 'Restart FHErminal to see the new FHErminal you just downloaded.'),
+        paint(C.dim, 'Restarting automatically…')];
+      draw();
+      if (process.env.FHERMINAL_NO_RESTART === '1') return;
+      await new Promise((r) => setTimeout(r, 1200));
+      quit(); // restore terminal BEFORE child inherits it
+      const child = spawn(launch.cmd, launch.args, {
+        detached: false, stdio: 'inherit', windowsHide: false,
+        env: { ...process.env, ...(backup ? { FHERMINAL_UPDATE_BACKUP: backup } : {}) },
+      });
+      await new Promise((resolveP, reject) => {
+        const timer = setTimeout(() => reject(new Error('new version did not start within 10s')), 10000);
+        child.once('spawn', () => { clearTimeout(timer); resolveP(); });
+        child.once('error', (e) => { clearTimeout(timer); reject(e); });
+      }).catch((e) => {
+        recordUpdateState({ tag, sha256, file, installed: launch.cmd, status: 'spawn-failed', error: String(e.message || e) });
+        console.error(`Update ${tag} is installed at ${launch.cmd} but did not auto-start: ${e.message || e}`);
+        console.error('Open that file manually — it is already the new version, no re-download needed.');
+      });
+      child.unref();
     } catch (e) {
       s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.red, 'Update failed — nothing was installed.'),
         ...wrapText(String(e.message || e), 60), '',
@@ -1969,6 +2001,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     clearTimeout(escTimer);
     gasAbort?.abort();
     process.stdin.setRawMode?.(false);
+    process.stdin.pause?.();
     // Leave alternate screen, restore cursor + bracketed paste, then print
     // the bye line on the user's original screen (scrollback untouched).
     out.write('\x1b[?1003l\x1b[?1006l\x1b[?1000l\x1b[?2004l\x1b[?25h\x1b[?1049lVault sealed. Amounts encrypted, addresses honest. Bye.\n');

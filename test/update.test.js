@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isNewer, pickAsset, checkLatest, downloadVerified, CURRENT_VERSION } from '../src/core/update.js';
@@ -59,15 +60,24 @@ import { spawn } from 'node:child_process';
 
 test('PTY: z checks update, downloads with %, verified, restart text', async () => {
   const home = mkdtempSync(join(tmpdir(), 'fherminal-pty-update-'));
+  // Real script bundle: embedded-version verification runs its --version,
+  // so the mock asset must be a genuine tar.gz reporting the release tag.
+  const stage = join(home, 'stage', 'fherminal');
+  mkdirSync(stage, { recursive: true });
+  writeFileSync(join(stage, 'fherminal.mjs'), "console.log('FHErminal v99.0.0');\n");
+  const tarPath = join(home, 'fherminal-script.tar.gz');
+  execFileSync('tar', ['-czf', tarPath, '-C', join(home, 'stage'), 'fherminal']);
+  const tarPayload = readFileSync(tarPath);
+  const tarSha = createHash('sha256').update(tarPayload).digest('hex');
   let base = '';
   const server = createServer((req, res) => {
     if (req.url === '/api') {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ tag_name: 'v99.0.0', assets: [{
-        name: 'fherminal-script.tar.gz', size: payload.length, digest: `sha256:${sha}`,
+        name: 'fherminal-script.tar.gz', size: tarPayload.length, digest: `sha256:${tarSha}`,
         browser_download_url: `${base}/asset`,
       }] }));
-    } else { res.setHeader('content-length', payload.length); res.end(payload); }
+    } else { res.setHeader('content-length', tarPayload.length); res.end(tarPayload); }
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -113,6 +123,6 @@ sys.stdout.buffer.write(out)
     assert.match(out, /Downloading v99\.0\.0 — \d+%/);
     assert.match(out, /SHA-256 verified/);
     assert.match(out, /Restart FHErminal to see the new FHErminal/);
-    assert.equal(existsSync(join(home, 'updates', 'fherminal-script.tar.gz')), true);
+    assert.equal(existsSync(join(home, 'updates', 'fherminal-script-v99.0.0.tar.gz')), true);
   } finally { server.close(); }
 });

@@ -210,17 +210,17 @@ cap and daily budget on-chain: overspend or an exhausted budget transfers
 exactly 0, with no revert leaking the verdict. Evidence:
 [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md).
 
-## Download v0.2.7
+## Download v0.2.8
 
 | File | Bytes | sha256 |
 | --- | ---: | --- |
-| FHErminal.exe | 103,727,104 | `7f78f2ebaff532bdbab546b2af35c9cfbdd70d4f5878ad95032ddcd7fcc276c2` |
-| FHErminal-small.exe | 27,105,280 | `4bfc9058af425cf20b15592dca3decba35dad23aae0099a86595efccee6011be` |
-| fherminal-script.zip | 311,071 | `499cb42dd464e0a2a738905c68207d35135de3d4e4002a4cfb3bb00550ec72c7` |
-| fherminal-script.tar.gz | 309,503 | `97374b343ed07f485a54c38c1e18c59c6498b900d2dca1cff415fb50e17c13b9` |
-| fherminal.torrent | 10,663 | `7feba3ad216de9923ba7f922ee42d0409bd120d222253cbde989f5649cad53d1` |
+| FHErminal.exe | 103,741,440 | `83dcd6b20cffb9b6cd1bc90c56f345bd2c9bf6a9b2726bf0b2234fc7537faab7` |
+| FHErminal-small.exe | 27,107,840 | `026c7f82c3cc9e3ac8a9fe648121eb3207e81ac467717eb6667ea4d9adc982cf` |
+| fherminal-script.zip | 313,398 | `234357d7e91daee7363637ed905e2fa223908194e245b61d7941cccf5d80fe11` |
+| fherminal-script.tar.gz | 311,842 | `cc9eb08bb698ce343df25bb2e37548f5ff1126cc0bef59bf7375e0b44f5ee3a4` |
+| fherminal.torrent | 10,663 | `51e4b84d83e72c2d551d69f5799c4f6f94a9a5068e88edf9d0db5f752a462afb` |
 
-Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.7 ·
+Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.8 ·
 Torrent magnet and webseed: [TORRENT.md](TORRENT.md). macOS binary is
 coming soon; the script release runs on macOS with Node.js >= 22.
 
@@ -243,11 +243,11 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,105,280 bytes
-  UPX-packed, alongside the standard 103,727,104-byte build in v0.2.7)
-- [x] Torrent download with magnet link and webseed (v0.2.7)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,107,840 bytes
+  UPX-packed, alongside the standard 103,741,440-byte build in v0.2.8)
+- [x] Torrent download with magnet link and webseed (v0.2.8)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat complete in v0.2.7: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
+- [x] Agent chat complete in v0.2.8: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)
@@ -259,7 +259,11 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] Brand kit in `docs/brandkit/` and `docs/BRANDKIT.md`; Contact Private links to GitHub Security
 - [x] Web live-wallet e2e verified (connect chain 97, mint, shield, decrypt, unshield, finalize) — `evidence/web-live-wallet-e2e.md`
 - [x] Tx hash click fix (OSC8 wrap/trunc, chat/ledger/receipt clickable)
-- [x] Auto-update (v0.2.7): press `z` in navigate to check GitHub releases; a newer build downloads automatically with a percentage, SHA-256 is verified against the digest GitHub publishes, then FHErminal restarts into the new version. No checksum match = nothing installs
+- [x] Auto-update (v0.2.8): press `z` in navigate to check GitHub releases; a newer build downloads automatically with a percentage, SHA-256 is verified against the digest GitHub publishes, the downloaded build must report the exact embedded version (`--version`), the running executable is replaced in place (old renamed aside, rollback on failure), then FHErminal restarts into the new version. No checksum/version match = nothing installs, no update loop
+
+- [x] Live Zama feed timestamps (local time from block timestamp) + modern terminal pagination `[1] [2] … [10]` with prev/next
+- [x] Winter loading progress per action (`* winter unseal 200 ..... 40%`, staged 1/20/40/70/100 synced to the real process, never past 69% before receipt)
+- [x] Universal back: Esc, left arrow at the left edge, or clicking the visible `[ ← Back ]` button on every screen/deck
 
 ### Planned
 

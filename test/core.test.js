@@ -242,7 +242,7 @@ test('CLI: unknown adapter/command/option and extra args exit non-zero', () => {
     ['dashboard', '--adapter'],
     ['dashboard', '--adapter=zama', '--adapter', 'local'],
     ['boguscmd'],
-    ['--version'],
+    ['--version', 'extra'],
     ['wrap', '10', 'extra'],
     ['wrap', '10', '--bogusflag'],
     ['policy', 'extra'],
