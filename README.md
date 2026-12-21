@@ -177,14 +177,15 @@ adapter.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,083,776 bytes
-  UPX-packed, alongside the standard 103,621,120-byte build in v0.2.1)
-- [x] Torrent download with magnet link and webseed (v0.2.1)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,095,040 bytes
+  UPX-packed, alongside the standard 103,673,856-byte build in v0.2.2)
+- [x] Torrent download with magnet link and webseed (v0.2.2)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
 - [x] Agent chat commands with feature chips and manual typing (`shield 100`, `send 900`)
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search
+- [x] BSC testnet RPC fallback chain with human-readable network errors (v0.2.2)
 
 ### In progress
 

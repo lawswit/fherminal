@@ -12,6 +12,9 @@ import { ZamaAdapter } from '../adapters/zama.js';
 import { DEFAULT_POLICY, evaluateSpend, spentOnDay } from '../core/policy.js';
 import { leakCheck } from '../core/leakcheck.js';
 import { ZAMA_BSC_TESTNET } from '../config.js';
+import {
+  normalizeAdapterName, parseRpcUrls, rpcCandidates, displayRpcUrl, friendlyError,
+} from '../core/network.js';
 import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js';
 import { loadState, saveState, snapshotSim, restoreSim } from './state.js';
 import { qrAscii } from './qr.js';
@@ -210,7 +213,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     balances: null, gas: adapterName === 'zama' ? '— gwei' : '— local', tbnb: adapterName === 'zama' ? '…' : 'simulation', sync: 'local', relayer: 'relayer ○',
     deck: 'balances', paletteSel: 0, form: null, review: null, info: [],
     activity: [], selectedActivity: 0, progress: 100, progressLabel: 'Ready',
-    tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl,
+    tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl, rpcUrls: [ZAMA_BSC_TESTNET.rpcUrl], rpcAttempts: [],
     addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances',
   };
 
@@ -269,7 +272,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         mint: 'Live faucet: mints testnet USDCMock to your wallet. Needs tBNB gas.',
         auditor: 'Grant = view-only balance decrypt for that address. They cannot spend.',
         leak: 'Scores metadata leakage for a planned send. Nothing moves.',
-        settings: 'Adapter: local = simulation, zama = LIVE BSC testnet. RPC is testnet only.',
+        settings: 'Adapter: live/zama = LIVE BSC testnet, local/simulation/sim = simulation. RPC: one URL or comma-separated list; built-in fallbacks are tried automatically.',
         'export-seed': 'Seed is shown once after passphrase confirmation. Never share it.',
         'addressbook-add': 'Saved recipients only — adding an address sends nothing.',
       };
@@ -356,7 +359,9 @@ export async function runTui({ adapterName = 'local' } = {}) {
         'Simulation: practice mode, no network, fake balances, nothing on-chain.',
         'ZAMA LIVE: real BSC testnet (chain 97) transactions, amounts encrypted',
         'with Zama FHE. Addresses and timing stay public — amounts do not.',
-        'Switch: : command deck -> LIVE on/off, or Settings -> Adapter = zama,',
+        'Switch: : command deck -> LIVE on/off, or Settings -> Adapter = live/zama,',
+        'RPC endpoints are tried in order with built-in fallbacks; the live',
+        'screen shows which endpoint is in use.',
         'or agent command: live. The label only says LIVE after live balances read.',
         '',
         paint(C.amber, 'THE FLOW: SEAL -> SEND -> UNSEAL'),
@@ -396,6 +401,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       `  confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : '—'}  (amount encrypted)`,
       `  public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : '—'}  (visible on-chain)`,
       '', `  adapter       ${s.adapterLabel}`,
+      ...(currentAdapter === 'zama' ? [`  rpc           ${displayRpcUrl(s.rpcUrl)}`] : []),
       ...wrapText(`  policy        per-tx ${policy.capPerTx} · daily ${policy.dailyCap} · audit > ${policy.requireAuditAbove}`, inner),
       ...(s.filterText !== null ? ['', paint(C.amber, 'filter ledger: ') + s.filterText + '▌'] : []),
       ...(s.ledgerFilter ? [paint(C.dim, `ledger filter: "${s.ledgerFilter}" (/ to edit, Esc in filter clears)`)] : []),
@@ -443,8 +449,10 @@ export async function runTui({ adapterName = 'local' } = {}) {
     try {
       s.balances = await s.adapter.balances();
       if (s.balances.address) s.address = s.balances.address;
+      if (s.balances.rpcUrl) s.rpcUrl = s.balances.rpcUrl;
+      if (s.balances.rpcAttempts) s.rpcAttempts = s.balances.rpcAttempts;
     } catch (e) {
-      s.info = [paint(C.red, `balance read failed: ${e.message}`)];
+      s.info = [paint(C.red, 'BALANCE READ FAILED'), '', ...friendlyError(e, { context: 'balance refresh' }).lines];
       if (s.deck === 'balances') s.deck = 'info';
     }
     s.activity = [...(s.adapter.history || [])].reverse();
@@ -471,28 +479,41 @@ export async function runTui({ adapterName = 'local' } = {}) {
     if (currentAdapter !== 'zama' || quitting) return;
     gasAbort?.abort();
     gasAbort = new AbortController();
-    const timer = setTimeout(() => gasAbort.abort(), 4000);
-    try {
-      const calls = [{ jsonrpc: '2.0', id: 1, method: 'eth_gasPrice', params: [] }];
-      if (/^0x[0-9a-fA-F]{40}$/.test(s.address || '')) {
-        calls.push({ jsonrpc: '2.0', id: 2, method: 'eth_getBalance', params: [s.address, 'latest'] });
-      }
-      const r = await fetch(s.rpcUrl, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(calls),
-        signal: gasAbort.signal,
-      });
-      const j = await r.json();
-      const byId = Object.fromEntries((Array.isArray(j) ? j : [j]).map((x) => [x.id, x]));
-      const gwei = Number(BigInt(byId[1].result)) / 1e9;
-      s.gas = `${gwei.toFixed(3)} / ${(gwei * 2).toFixed(3)} gwei`;
-      if (byId[2]?.result) {
-        const tbnb = Number(BigInt(byId[2].result)) / 1e18;
-        s.tbnb = `${tbnb.toFixed(4)} tBNB`;
-      }
-      s.sync = 'live'; s.relayer = 'relayer ●';
-    } catch { if (!quitting) { s.gas = 'RPC unreachable'; s.tbnb = 'RPC down'; } }
-    finally { clearTimeout(timer); }
+    const signal = gasAbort.signal;
+    const call = async (url, method, params) => {
+      const timer = setTimeout(() => gasAbort.abort(), 4000);
+      try {
+        const r = await fetch(url, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+          signal,
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        if (j.error || j.result === undefined) throw new Error(j.error?.message || 'empty RPC result');
+        return j.result;
+      } finally { clearTimeout(timer); }
+    };
+    // Current endpoint first, then preferred + built-in fallbacks.
+    const candidates = rpcCandidates([s.rpcUrl, ...s.rpcUrls]);
+    let ok = false;
+    for (const url of candidates) {
+      if (quitting || signal.aborted) return;
+      try {
+        const gwei = Number(BigInt(await call(url, 'eth_gasPrice', []))) / 1e9;
+        let tbnb = null;
+        if (/^0x[0-9a-fA-F]{40}$/.test(s.address || '')) {
+          tbnb = Number(BigInt(await call(url, 'eth_getBalance', [s.address, 'latest']))) / 1e18;
+        }
+        s.gas = `${gwei.toFixed(3)} / ${(gwei * 2).toFixed(3)} gwei`;
+        if (tbnb !== null) s.tbnb = `${tbnb.toFixed(4)} tBNB`;
+        s.rpcUrl = url;
+        s.sync = 'live'; s.relayer = 'relayer ●';
+        ok = true;
+        break;
+      } catch { /* try next endpoint */ }
+    }
+    if (!ok && !quitting) { s.gas = 'RPC unreachable'; s.tbnb = 'RPC down'; }
     if (!quitting && s.screen === 'main') draw();
   }
 
@@ -525,7 +546,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.deck = 'info'; draw(); return false;
     }
     s.progress = 10; s.progressLabel = 'Connecting Zama'; draw();
-    const candidate = new ZamaAdapter({ privateKey: s.liveKey, loadEnv: false, rpcUrl: s.rpcUrl });
+    const candidate = new ZamaAdapter({ privateKey: s.liveKey, loadEnv: false, rpcUrls: s.rpcUrls });
     try {
       const b = await candidate.balances(); // SDK load + RPC + decrypt path
       currentAdapter = 'zama';
@@ -533,11 +554,15 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.adapterLabel = 'ZAMA BSC TESTNET LIVE';
       s.balances = b; s.displayBalances = b;
       if (b.address) s.address = b.address;
+      s.rpcUrl = b.rpcUrl || candidate.rpcUrl;
+      s.rpcAttempts = b.rpcAttempts || candidate.rpcAttempts || [];
+      const failedBefore = s.rpcAttempts.filter((a) => !a.ok).length;
       s.tbnb = '…';
       s.info = [paint(C.green, 'ZAMA LIVE — BSC testnet (chain 97)'), '',
         `wallet      ${s.address}`,
         `public      $${typeof b.public === 'number' ? b.public.toFixed(2) : b.public} USDCMock`,
         `confidential ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential}`,
+        `rpc         ${displayRpcUrl(s.rpcUrl)}${failedBefore ? ` (fallback after ${failedBefore} failed endpoint${failedBefore > 1 ? 's' : ''})` : ''}`,
         '', 'Real testnet transactions from here: Faucet / mint, Seal funds,',
         'Send sealed, Unseal funds. Amounts encrypted, addresses honest.'];
       s.deck = 'info';
@@ -550,7 +575,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.adapterLabel = 'LOCAL SIMULATION';
       s.gas = '— local'; s.tbnb = 'simulation';
       const notInstalled = /NOT_INSTALLED|ERR_MODULE_NOT_FOUND|Cannot find (module|package)/.test(e.message);
-      s.info = [paint(C.red, 'LIVE NOT STARTED — still LOCAL SIMULATION'), '', e.message, '',
+      s.info = [paint(C.red, 'LIVE NOT STARTED — still LOCAL SIMULATION'), '',
+        ...friendlyError(e, { context: 'LIVE connect' }).lines, '',
         ...(notInstalled ? [
           'One install step, in the folder containing FHErminal.exe (or fherminal.mjs):',
           '',
@@ -558,7 +584,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
           '',
           'Then : command deck -> LIVE on/off again. FHErminal detects the SDK',
           'automatically; no restart needed. Needs Node.js >= 22 for npm.',
-        ] : ['Check RPC / tBNB gas, then : command deck -> LIVE on/off to retry.'])];
+        ] : ['Retry: : command deck -> LIVE on/off.'])];
       s.deck = 'info';
       s.progress = 100; s.progressLabel = 'Ready';
       await refresh(); draw();
@@ -688,8 +714,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
         { key: 'action', label: 'Grant/view', value: '', placeholder: 'grant or view' }] },
       leak: { title: 'LEAK-CHECK planned send', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 cUSDT' }] },
       settings: { title: 'SETTINGS — adapter / RPC', fields: [
-        { key: 'adapter', label: 'Adapter', value: '', placeholder: currentAdapter === 'zama' ? 'zama (live) — type local for simulation' : 'local (simulation) — type zama for LIVE' },
-        { key: 'rpc', label: 'RPC URL', value: s.rpcUrl },
+        { key: 'adapter', label: 'Adapter', value: '', placeholder: currentAdapter === 'zama' ? 'zama/live — type local/simulation/sim for simulation' : 'local/simulation/sim — type zama/live for LIVE' },
+        { key: 'rpc', label: 'RPC URL', value: s.rpcUrls.join(',') },
         { key: 'autolock', label: 'Auto-lock min', value: '', placeholder: String(s.autoLockMin) + ' (0 = off)' }] },
       mint: { title: 'MINT USDCMock (live faucet)', fields: [{ key: 'amount', label: 'Amount', value: '', placeholder: '0.00 USDCMock' }] },
       'export-seed': { title: 'EXPORT SEED — confirm passphrase', fields: [{ key: 'passphrase', label: 'Passphrase', value: '', placeholder: 'vault passphrase' }] },
@@ -758,7 +784,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
           'canSpend   false'];
       }
     } catch (e) {
-      s.info = [paint(C.red, 'AUDITOR VIEW FAILED'), '', e.message];
+      s.info = [paint(C.red, 'AUDITOR VIEW FAILED'), '', ...friendlyError(e, { context: 'auditor view' }).lines];
     }
     s.deck = 'info'; draw();
   }
@@ -786,7 +812,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const b = s.balances || {};
       s.info = ['BALANCES', '', `adapter       ${s.adapterLabel}`, `wallet        ${s.address || '—'}`,
         `tBNB          ${s.tbnb}`, `public        ${typeof b.public === 'number' ? '$' + b.public.toFixed(2) : b.public ?? '—'}`,
-        `confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential ?? '—'}`];
+        `confidential  ${typeof b.confidential === 'number' ? '$' + b.confidential.toFixed(2) : b.confidential ?? '—'}`,
+        ...(currentAdapter === 'zama' ? [`rpc           ${displayRpcUrl(s.rpcUrl)}`] : [])];
       s.deck = 'info'; return draw();
     }
     if (parsed.action === 'policy') return startForm('policy');
@@ -840,25 +867,40 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return draw();
     }
     if (action === 'settings') {
-      let url;
-      try { url = new URL(v.rpc); } catch { return fail('RPC URL is not a valid URL'); }
-      if (!/^https?:$/.test(url.protocol)) return fail('RPC URL must be http(s)');
-      s.rpcUrl = v.rpc;
+      const rpcList = parseRpcUrls(v.rpc);
+      if (!rpcList.length) return fail('RPC URL is required (one URL or comma-separated list)');
+      for (const entry of rpcList) {
+        let url;
+        try { url = new URL(entry); } catch { return fail(`RPC URL is not a valid URL: ${entry.slice(0, 48)}`); }
+        if (!/^https?:$/.test(url.protocol)) return fail('RPC URL must be http(s)');
+      }
       if (v.autolock) {
         const mins = Number(v.autolock);
         if (!Number.isFinite(mins) || mins < 0 || mins > 120) return fail('auto-lock must be 0-120 minutes');
         s.autoLockMin = mins;
       }
-      const want = (v.adapter || '').toLowerCase();
-      if (want && !['local', 'simulation', 'zama', 'live'].includes(want)) {
-        return fail('adapter must be local (simulation) or zama (LIVE)');
+      const wantRaw = (v.adapter || '').trim();
+      const want = wantRaw ? normalizeAdapterName(wantRaw) : null;
+      if (wantRaw && !want) {
+        return fail('adapter must be zama/live (LIVE) or local/simulation/sim');
       }
-      if (want) return switchAdapter(['zama', 'live'].includes(want) ? 'zama' : 'local');
-      s.info = ['SETTINGS', '', 'network   BSC Testnet (chain 97)', `RPC       ${s.rpcUrl}`,
+      const rpcChanged = rpcList.join(',') !== s.rpcUrls.join(',');
+      s.rpcUrls = rpcList;
+      s.rpcUrl = rpcList[0];
+      s.error = '';
+      // Normalize the field display to the canonical adapter name.
+      const adapterField = s.form.fields.find((f) => f.key === 'adapter');
+      if (adapterField && want) adapterField.value = want;
+      if (want) return switchAdapter(want);
+      if (rpcChanged && currentAdapter === 'zama') return switchAdapter('zama');
+      s.info = ['SETTINGS', '', 'network   BSC Testnet (chain 97)',
+        `RPC       ${displayRpcUrl(s.rpcUrl)}`,
+        ...(rpcList.length > 1 ? [`fallbacks ${rpcList.slice(1).map(displayRpcUrl).join(', ')}`] : []),
+        '          built-in public RPC fallbacks are tried automatically',
         `relayer   ${ZAMA_BSC_TESTNET.relayerUrl}`, `adapter   ${s.adapterLabel}`, '',
         currentAdapter === 'zama'
           ? 'RPC provider sees IP + addresses; amounts stay encrypted.'
-          : 'Local simulation: no network calls. Type zama in Adapter to go LIVE.'];
+          : 'Local simulation: no network calls. Type live (or zama) in Adapter to go LIVE.'];
       s.deck = 'info'; draw(); fetchGas();
       return;
     }
@@ -943,10 +985,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       }
       s.deck = 'info';
     } catch (e) {
-      s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '', e.message,
-        ...(/insufficient confidential/i.test(e.message)
-          ? ['', 'Seal funds first: : command deck -> Seal funds (public -> confidential), then send again.']
-          : [])];
+      s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '',
+        ...friendlyError(e, { context: r.action }).lines];
       s.deck = 'info';
     } finally {
       s.busy = false;
@@ -1464,9 +1504,10 @@ export async function runTui({ adapterName = 'local' } = {}) {
           else await onKey(k);
         } catch (e) {
           // A handler bug must not kill the terminal in raw/alt mode.
-          s.error = `error: ${e.message}`;
-          if (s.screen === 'main') { s.info = [paint(C.red, 'ERROR'), '', e.message]; s.deck = 'info'; }
-          else s.status = `error: ${e.message}`;
+          const f = friendlyError(e);
+          s.error = `error: ${f.cause}`;
+          if (s.screen === 'main') { s.info = [paint(C.red, 'ERROR'), '', ...f.lines]; s.deck = 'info'; }
+          else s.status = `error: ${f.cause}`;
           draw();
         }
       }

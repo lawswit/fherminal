@@ -13,6 +13,10 @@
 import { ZAMA_BSC_TESTNET } from '../config.js';
 import { loadEnvLocal } from '../env.js';
 import { assertAddress, assertAmountValue } from '../core/validate.js';
+import {
+  rpcCandidates, selectRpcUrl, probeRpcUrl, isRpcError, friendlyError, toFriendlyError,
+  RpcUnavailableError, shortRpcFailure,
+} from '../core/network.js';
 
 const DECIMALS = 6;
 // Exact after assertAmountValue: amount has <=6 dp and amount*10^6 is a
@@ -26,13 +30,32 @@ export class ZamaAdapter {
     this.kind = 'zama-bsc-testnet';
     this.live = false;
     this.config = { ...ZAMA_BSC_TESTNET, ...config };
+    // Explicit settings/env endpoint(s) win over the built-in list; the
+    // built-ins remain as automatic fallbacks (see core/network.js).
+    this._explicitRpc = config.rpcUrls ?? config.rpcUrl ?? null;
+    this.rpcUrl = this.config.rpcUrl;
+    this.rpcAttempts = [];
     this.history = [];
     this._ctx = null;
   }
   describe() { return 'ZAMA BSC TESTNET adapter: live proof loop VERIFIED (evidence/proof-loop.md); auditor ACL delegation via Zama ACL'; }
 
-  async #ctx(privateKeyOverride) {
-    if (this._ctx && !privateKeyOverride) return this._ctx;
+  /** Preferred endpoint(s): explicit config, else env, else built-in default. */
+  #preferredRpc() {
+    if (this._explicitRpc) return this._explicitRpc;
+    if (this.config.loadEnv !== false && process.env.BSC_TESTNET_RPC) {
+      return process.env.BSC_TESTNET_RPC;
+    }
+    return this.config.rpcUrl;
+  }
+
+  #candidates() {
+    return rpcCandidates(this.#preferredRpc(), this.config.rpcUrls);
+  }
+
+  async #ctx(privateKeyOverride, rpcUrlOverride = null) {
+    if (this._ctx && !privateKeyOverride
+      && (!rpcUrlOverride || rpcUrlOverride === this._ctx.rpcUrl)) return this._ctx;
     // config.loadEnv === false is the deterministic test seam: no .env.local
     // read, no process.env fallback, so tests never touch network/relayer.
     if (this.config.loadEnv !== false) loadEnvLocal();
@@ -44,6 +67,27 @@ export class ZamaAdapter {
       throw new Error('invalid FHERMINAL_PRIVATE_KEY format in .env.local: expected 64 hex characters (optional 0x prefix), testnet burn wallet only.');
     }
     const normalizedKey = String(privateKey).trim().startsWith('0x') ? String(privateKey).trim() : `0x${String(privateKey).trim()}`;
+    // Pick a working RPC first: preferred endpoint, then built-in
+    // fallbacks in order. A dead default can no longer kill LIVE mode.
+    let rpcUrl = rpcUrlOverride;
+    let attempts = [];
+    if (rpcUrl) {
+      const ok = await probeRpcUrl(rpcUrl, {
+        fetchImpl: this.config.fetchImpl, timeoutMs: this.config.rpcTimeoutMs ?? 5000,
+      });
+      attempts = [{ url: rpcUrl, ok: true, detail: `block ${ok.blockNumber}` }];
+    } else if (this._ctx?.rpcUrl && privateKeyOverride) {
+      rpcUrl = this._ctx.rpcUrl; // auditor/decrypt reuses the live endpoint
+      attempts = this.rpcAttempts;
+    } else {
+      const selected = await selectRpcUrl(this.#candidates(), {
+        fetchImpl: this.config.fetchImpl,
+        timeoutMs: this.config.rpcTimeoutMs ?? 5000,
+        onAttempt: this.config.onRpcAttempt,
+      });
+      rpcUrl = selected.rpcUrl;
+      attempts = selected.attempts;
+    }
     let sdkMods;
     try {
       sdkMods = await Promise.all([
@@ -56,21 +100,57 @@ export class ZamaAdapter {
       if (e?.code === 'ERR_MODULE_NOT_FOUND') {
         throw new Error('NOT_INSTALLED: live Zama needs @zama-fhe/sdk. Run `npm install` in the FHErminal folder, then retry with --adapter zama. (TUI and local simulation work without installing.)');
       }
-      throw e;
+      throw toFriendlyError(e, { context: 'LIVE connect' });
     }
     const [{ ZamaSDK, memoryStorage }, { createConfig }, { bscTestnet }, { node }, viem, { privateKeyToAccount }] = sdkMods;
-    const rpcUrl = process.env.BSC_TESTNET_RPC || this.config.rpcUrl;
     const chain = { ...bscTestnet, network: rpcUrl };
     const viemChain = { id: 97, name: 'BNB Smart Chain Testnet', nativeCurrency: { name: 'tBNB', symbol: 'tBNB', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
     const account = privateKeyToAccount(normalizedKey);
-    const publicClient = viem.createPublicClient({ chain: viemChain, transport: viem.http(rpcUrl) });
-    const walletClient = viem.createWalletClient({ account, chain: viemChain, transport: viem.http(rpcUrl) });
+    const transport = viem.http(rpcUrl, { timeout: 15000, retryCount: 0 });
+    const publicClient = viem.createPublicClient({ chain: viemChain, transport });
+    const walletClient = viem.createWalletClient({ account, chain: viemChain, transport });
     const config = createConfig({ chains: [chain], publicClient, walletClient, storage: memoryStorage, relayers: { [chain.id]: node() } });
     const sdk = new ZamaSDK(config);
     const token = sdk.createWrappedToken(this.config.cUSDCMock);
-    const ctx = { sdk, token, account, publicClient, walletClient, viem, rpcUrl };
-    if (!privateKeyOverride) this._ctx = ctx;
+    const ctx = { sdk, token, account, publicClient, walletClient, viem, rpcUrl, rpcAttempts: attempts };
+    if (!privateKeyOverride) {
+      this._ctx = ctx;
+      this.rpcUrl = rpcUrl;
+      this.rpcAttempts = attempts;
+      this.live = true;
+    }
     return ctx;
+  }
+
+  /**
+   * Read-only operation with RPC fallback: if the selected endpoint dies
+   * mid-read, try the next candidate. Never used for sends/broadcasts.
+   */
+  async #readWithFallback(read, context) {
+    const attempts = [];
+    let lastError = null;
+    // Current working endpoint first so refresh does not re-pay a dead
+    // preferred endpoint's timeout every cycle.
+    const ordered = rpcCandidates(
+      this._ctx?.rpcUrl ? [this._ctx.rpcUrl, ...this.#candidates()] : this.#candidates(), []);
+    for (const url of ordered) {
+      try {
+        const ctx = await this.#ctx(null, url);
+        const value = await read(ctx);
+        this.rpcAttempts = [...attempts, { url, ok: true, detail: 'read ok' }];
+        return { value, ctx };
+      } catch (e) {
+        if (/NOT_INSTALLED|NOT_VERIFIED|invalid FHERMINAL_PRIVATE_KEY/.test(e.message || '')) {
+          throw toFriendlyError(e, { context });
+        }
+        if (!isRpcError(e)) throw toFriendlyError(e, { context });
+        attempts.push({ url, ok: false, detail: shortRpcFailure(e) });
+        lastError = e;
+        if (this._ctx?.rpcUrl === url) this._ctx = null;
+      }
+    }
+    this.rpcAttempts = attempts;
+    throw new RpcUnavailableError(attempts.length ? attempts : [{ url: this.rpcUrl, ok: false, detail: shortRpcFailure(lastError) }]);
   }
 
   async #requireFunded(ctx) {
@@ -80,15 +160,21 @@ export class ZamaAdapter {
   }
 
   async address() { return (await this.#ctx()).account.address; }
-  async tbnbBalance() { const c = await this.#ctx(); return c.publicClient.getBalance({ address: c.account.address }); }
+  async tbnbBalance() {
+    const { value } = await this.#readWithFallback(
+      (c) => c.publicClient.getBalance({ address: c.account.address }), 'tBNB balance read');
+    return value;
+  }
 
   async balances() {
-    const c = await this.#ctx();
-    const pub = await c.publicClient.readContract({ address: this.config.usdcMockUnderlying, abi: [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }], functionName: 'balanceOf', args: [c.account.address] });
-    let confidential = null, handle = null;
-    try { handle = await c.token.confidentialBalanceOf(c.account.address); } catch { /* zero handle */ }
-    try { confidential = fromBase(await c.token.balanceOf(c.account.address)); } catch (e) { confidential = 'decrypt pending (user-decrypt unavailable right now; retry dashboard)'; }
-    return { public: fromBase(pub), confidential, confidentialHandle: handle ?? 'none yet', address: c.account.address };
+    const { value, ctx: c } = await this.#readWithFallback(async (ctx) => {
+      const pub = await ctx.publicClient.readContract({ address: this.config.usdcMockUnderlying, abi: [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }], functionName: 'balanceOf', args: [ctx.account.address] });
+      let confidential = null, handle = null;
+      try { handle = await ctx.token.confidentialBalanceOf(ctx.account.address); } catch { /* zero handle */ }
+      try { confidential = fromBase(await ctx.token.balanceOf(ctx.account.address)); } catch (e) { confidential = 'decrypt pending (user-decrypt unavailable right now; retry dashboard)'; }
+      return { public: fromBase(pub), confidential, confidentialHandle: handle ?? 'none yet', address: ctx.account.address };
+    }, 'balance read');
+    return { ...value, rpcUrl: c.rpcUrl, rpcAttempts: this.rpcAttempts };
   }
 
   async mint(amount) {
@@ -180,7 +266,7 @@ export class ZamaAdapter {
         if (ac.account.address.toLowerCase() === auditor.toLowerCase()) {
           view.balances = { confidential: fromBase(await ac.token.decryptBalanceAs({ delegatorAddress: c.account.address })) };
         }
-      } catch (e) { view.decryptError = e.message; }
+      } catch (e) { view.decryptError = friendlyError(e).lines.join(' '); }
     }
     return view;
   }

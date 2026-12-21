@@ -15,6 +15,7 @@ import { DEFAULT_POLICY, evaluateSpend, spentOnDay } from './core/policy.js';
 import { leakCheck } from './core/leakcheck.js';
 import { assertAddress, parseAmountArg } from './core/validate.js';
 import { ZAMA_BSC_TESTNET } from './config.js';
+import { displayRpcUrl, friendlyError } from './core/network.js';
 import { listWallets, saveWallet, unlockWallet, walletPath, MIN_PASSWORD } from './tui/keystore.js';
 import { createHash } from 'node:crypto';
 
@@ -50,6 +51,7 @@ async function dashboard(adapter, policy) {
   console.log(`  Public balance        : ${b.public} cUSDT ${sim ? '(SIMULATED — not on-chain)' : '(visible on-chain)'}`);
   console.log(`  Confidential balance  : ${b.confidential} cUSDT ${sim ? '(SIMULATED — not encrypted)' : '(amount encrypted)'}`);
   console.log(`  Balance handle        : ${b.confidentialHandle}`);
+  if (b.rpcUrl) console.log(`  RPC endpoint          : ${displayRpcUrl(b.rpcUrl)}`);
   console.log(`  Policy caps           : per-tx ${policy.capPerTx} · daily ${policy.dailyCap} · audit above ${policy.requireAuditAbove}`);
   console.log('  Privacy boundary      : addresses + timing public, amounts encrypted');
 }
@@ -563,7 +565,8 @@ async function main() {
       console.log(JSON.stringify({
         network: ZAMA_BSC_TESTNET.network,
         chainId: ZAMA_BSC_TESTNET.chainId,
-        rpcUrl: process.env.BSC_TESTNET_RPC || ZAMA_BSC_TESTNET.rpcUrl,
+        rpcUrl: displayRpcUrl(process.env.BSC_TESTNET_RPC || ZAMA_BSC_TESTNET.rpcUrl),
+        rpcFallbacks: ZAMA_BSC_TESTNET.rpcUrls,
         adapter: adapter.kind,
         mode: adapterName === 'zama' ? 'live-testnet' : 'local-simulation',
         ...(adapterName === 'zama'
@@ -582,11 +585,9 @@ async function main() {
 }
 
 main().catch((e) => {
-  // One clear line, no stack trace, no raw SDK dump. Our own errors are
-  // already single-line; foreign errors keep only their first line.
-  const raw = e instanceof Error ? e.message : String(e);
-  const firstLine = raw.split('\n').find((l) => l.trim() !== '') ?? 'unexpected failure';
-  const message = e instanceof UsageError ? raw : firstLine.slice(0, 300);
-  console.error(`error: ${message}`);
+  // Human-readable cause + next step + one detail line. Never a raw
+  // viem/SDK dump (request body, call args, docs, version).
+  if (e instanceof UsageError) console.error(`error: ${e.message}`);
+  else for (const line of friendlyError(e).lines) console.error(`error: ${line}`);
   process.exitCode = e instanceof UsageError || e?.name === 'ValidationError' ? 2 : 1;
 });

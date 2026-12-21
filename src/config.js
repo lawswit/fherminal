@@ -5,7 +5,19 @@
 export const ZAMA_BSC_TESTNET = Object.freeze({
   chainId: 97,
   network: 'BNB Smart Chain testnet',
-  rpcUrl: 'https://data-seed-prebsc-1-s1.binance.org:8545',
+  // Public BSC testnet RPCs, tried in order until one answers
+  // (eth_chainId=97 + eth_blockNumber verified 2026-12-21). The old
+  // data-seed-prebsc-1-s1.binance.org default failed on Windows
+  // (HTTP request failed) — bnbchain.org is the current official host.
+  rpcUrls: Object.freeze([
+    'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
+    'https://data-seed-prebsc-1-s2.bnbchain.org:8545',
+    'https://data-seed-prebsc-2-s1.bnbchain.org:8545',
+    'https://data-seed-prebsc-2-s2.bnbchain.org:8545',
+    'https://bsc-testnet-rpc.publicnode.com',
+    'https://bsc-testnet.drpc.org',
+  ]),
+  rpcUrl: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545',
   // SDK: @zama-fhe/sdk + viem, Node 22+. Preset `bscTestnet` from
   // "@zama-fhe/sdk/chains". CLI uses node() relayer transport, browser web().
   // Legacy @zama-fhe/relayer-sdk is deprecated — do not use.
