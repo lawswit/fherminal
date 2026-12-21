@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   renderCreateWallet, renderModePicker, renderPassword, renderMain,
-  paletteLines, paletteRows, deckInnerWidth, setTheme, C, reviewLines, stripAnsi, PALETTE_FLAT, sparkline, guardMeter, ledgerStrip, shortcutLines, versionLine, VERSION_LABEL,
+  paletteLines, paletteRows, deckInnerWidth, setTheme, C, reviewLines, stripAnsi, PALETTE_FLAT, sparkline, guardMeter, ledgerStrip, shortcutLines, versionLine, VERSION_LABEL, loadingLabel,
 } from '../src/tui/render.js';
 import { encryptSecret, decryptSecret, saveWallet, unlockWallet, listWallets } from '../src/tui/keystore.js';
 import { normalizeSettings, exportSettings, importSettings } from '../src/tui/state.js';
@@ -29,7 +29,7 @@ test('mode picker and password screens render masked input', () => {
   assert.match(pw, /▓▓▓▓▓▓▓▓▓/);
   assert.doesNotMatch(pw, /secret123/);
   assert.match(pw, /\[ Seal vault \]/);
-  assert.match(pw, /\[ Back \]/);
+  assert.match(pw, /\[ ← Back \]/);
 });
 
 test('main screen has status line, rail, cipher deck, ledger trail', () => {
@@ -403,7 +403,7 @@ test('forgot passphrase screen explains no-reset and seed restore', () => {
     assert.match(frame, /cannot be reset or recovered/);
     assert.match(frame, /12-word seed phrase/);
     assert.match(frame, /\[ Restore from seed \]/);
-    assert.match(frame, /\[ Back \]/);
+    assert.match(frame, /\[ ← Back \]/);
     assert.ok(frame.split('\n').length <= h - 1);
     assert.ok(frame.split('\n').every((l) => visLen(l) <= w - 1));
   }
@@ -608,7 +608,7 @@ drain(0.6)
 R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; U=b'\\x1b[A'; E=b'\\r'; ESC=b'\\x1b'
 steps = [
   R+E,            # unlock: right to Forgot, Enter
-  L+ESC,          # forgot: left to Restore, Esc back to unlock
+  L,              # forgot: left at left edge = back to unlock
   b'old-password-1\\r',
   b':', b'b',     # palette -> b back to balances
   R,              # right arrow opens palette
@@ -617,7 +617,7 @@ steps = [
   b'e', b'wrong-password\\r', ESC,   # wrong passphrase: seed stays sealed, back
   b'e', b'old-password-1\\r',         # correct: seed shown
   b'c', ESC,      # copy seed OSC52, back to palette
-  U+U+b'\x1b[D'+b'\x1b[D'+E,  # grid to Send sealed form
+  U+U+L+E,        # grid left to Send sealed form (col1 -> col0, no wrap-back)
   R+R, ESC,       # form field right/right, back
   b'b', b'q', b'n', b'q', b'y', b'y',
 ]
@@ -1163,4 +1163,90 @@ test('settings theme/refresh/lock/RPC export-import normalize safely', () => {
     rpcUrls: ['javascript:bad'] }), { theme: 'phosphor', refreshSec: 15, autoLockMin: 5,
     adapter: null, rpcUrls: [] });
   assert.throws(() => importSettings('{}'), /not a FHErminal settings export/);
+});
+
+
+test('winter loading label: action + amount + dots + staged percent, snow/spark', () => {
+  assert.match(loadingLabel('unwrap', 200, 1, 0), /winter unseal 200 \.+ 1%/);
+  assert.match(loadingLabel('unwrap', 200, 40, 1), /winter unseal 200 \.+ 40%/);
+  assert.match(loadingLabel('wrap', 1000, 70, 2), /winter seal 1000 \.+ 70%/);
+  assert.match(loadingLabel('send', 50, 100, 3), /winter send sealed 50 \.+ 100%/);
+  assert.match(loadingLabel('mint', 100, 20, 0), /winter mint 100 \.+ 20%/);
+  assert.match(loadingLabel('guard-cap', 250, 40, 0), /winter guard cap 250 \.+ 40%/);
+  assert.match(loadingLabel('auditor', 0, 40, 0), /winter auditor grant \.+ 40%/);
+  assert.match(loadingLabel('unwrap', 200, 40, 0), /^[*+·] winter/);
+  const frame = stripAnsi(renderMain({ name: 'w', address: '0x' + '1'.repeat(40),
+    balances: { confidential: 5, public: 9 }, deckTitle: 'seal check  [ ← Back ]', deckLines: ['x'],
+    activity: [], progress: 40, status: loadingLabel('unwrap', 200, 40, 1), loading: true }, 120, 40));
+  assert.match(frame, /winter unseal 200 \.+ 40%/);
+  assert.match(frame, /\[ ← Back \]/);
+});
+
+test('back button visible on create/mode/forgot/seed screens', () => {
+  assert.match(stripAnsi(renderCreateWallet({ mode: 'new', name: '', seed: '', focus: 0 }, 100, 40)), /\[ ← Back \]/);
+  assert.match(stripAnsi(renderModePicker({ modeIndex: 0 }, 100, 40)), /\[ ← Back \]/);
+  assert.match(stripAnsi(renderForgot({}, 100, 40)), /\[ ← Back \]/);
+  assert.match(stripAnsi(renderSeedBackup({ mnemonic: Array(12).fill('abandon').join(' '), tick: 0 }, 100, 40)), /\[ ← Back \]/);
+});
+
+test('PTY: winter loading seal/unseal staged %, click [ ← Back ], left-arrow back', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-loading-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed },
+    'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
+out = b''
+def drain(quiet=0.45, timeout=8.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+drain(0.6)
+R=b'\\x1b[C'; L=b'\\x1b[D'; D=b'\\x1b[B'; E=b'\\r'; ESC=b'\\x1b'
+steps = [
+  b'old-password-1\\r', b'x',          # unlock -> main balances
+  b':', D+E, b'1000\\r', E,            # palette -> seal funds 1000 -> review -> execute (loading)
+  ESC,                                  # info -> balances
+  b':', R+E, b'200\\r', E,             # palette -> unseal 200 -> review -> execute (loading)
+  b'\\x1b[<0;50;4M',                   # click [ <- Back ] in deck title -> balances
+  b'/', ESC,                            # filter prompt only opens on balances; Esc clears
+  b':', L,                              # palette col1 -> col0
+  L,                                    # left at left edge -> balances
+  L,                                    # balances root left -> exit confirm
+  L,                                    # exit focus Yes -> left = back to balances
+  b'q', b'y',
+]
+for keys in steps:
+    os.write(fd, keys); drain()
+drain(0.8)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 90000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr));
+  const out = stripAnsi(res.stdout.toString('utf8'));
+  for (const pct of ['1%', '20%', '40%', '70%', '100%']) {
+    assert.ok(out.includes(`winter seal 1000`) && out.includes(pct), `seal loading ${pct}`);
+    assert.ok(out.includes(`winter unseal 200`) && out.includes(pct), `unseal loading ${pct}`);
+  }
+  assert.match(out, /winter unseal 200 \.+ 40%/);
+  assert.match(out, /\[ ← Back \]/);
+  assert.ok(out.indexOf('filter ledger:') > out.indexOf('winter unseal 200'),
+    'click back lands on balances (filter opens)');
+  assert.match(out, /Exit FHErminal\?/);
+  assert.match(out, /Vault sealed/);
 });

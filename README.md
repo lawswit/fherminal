@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-85%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-88%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 

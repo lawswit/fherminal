@@ -261,7 +261,7 @@ export function renderCreateWallet(s, width = 80, height = 40) {
       : paint(C.amber, restore ? '▸ Restore vault' : '▸ Forge vault'),
     '',
     paint(s.statusOk ? C.green : C.amber, trunc(s.status || '', inner)),
-    paint(C.dim, '↑↓ move · Enter select/edit · Esc/q quit'),
+    paint(C.redBg, ' [ ← Back ] ') + paint(C.dim, '  ↑↓ move · Enter select/edit · Esc/← back · q quit'),
   ];
   const panel = box(restore ? 'Restore vault' : 'Create your vault', lines, w, C.green, 'double');
   return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
@@ -273,7 +273,7 @@ export function renderModePicker(s, width = 80, height = 40) {
   const inner = w - 4;
   const opts = ['Forge a new vault (fresh seed, shown once)', 'Restore from an existing seed phrase'];
   const lines = opts.map((o, i) => (i === s.modeIndex ? paint(C.selBg, pad('▸ ' + o, inner)) : '  ' + o));
-  lines.push('', paint(C.dim, '↑↓ move · Enter choose · Esc back'));
+  lines.push('', paint(C.redBg, ' [ ← Back ] ') + paint(C.dim, '  ↑↓ move · Enter choose · Esc/← back'));
   const panel = box('Vault path', lines, w, C.amber, 'round');
   return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
 }
@@ -287,8 +287,8 @@ export function renderPassword(s, width = 80, height = 40) {
   const action = s.unlock ? '[ Unseal ]' : '[ Seal vault ]';
   const btn = (id, label, bg) => paint(s.hover === id || s.btnFocusId === id ? C.selBg : bg, ` ${label} `);
   const buttons = s.unlock
-    ? `${btn('unseal', action, C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}  ${btn('forgot', '[ Forgot passphrase ]', C.amberBg)}`
-    : `${btn('seal', action, C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}`;
+    ? `${btn('unseal', action, C.greenBg)}  ${btn('back', '[ ← Back ]', C.redBg)}  ${btn('forgot', '[ Forgot passphrase ]', C.amberBg)}`
+    : `${btn('seal', action, C.greenBg)}  ${btn('back', '[ ← Back ]', C.redBg)}`;
   const lines = [];
   if (s.unlock && (s.name || s.address)) {
     lines.push(paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, inner)));
@@ -296,8 +296,8 @@ export function renderPassword(s, width = 80, height = 40) {
   lines.push('', bar, '', buttons);
   if (s.error) lines.push('', paint(C.red, trunc(s.error, inner)));
   lines.push('', paint(C.dim, s.unlock
-    ? 'Enter unseal · Ctrl+F forgot · Tab switch · Ctrl+N new · Esc quit · click buttons'
-    : 'type passphrase · Enter confirm · Esc back · click buttons'));
+    ? 'Enter unseal · Ctrl+F forgot · Tab switch · Ctrl+N new · Esc/← back · click [ ← Back ]'
+    : 'type passphrase · Enter confirm · Esc/← back · click [ ← Back ]'));
   const title = s.unlock ? 'Unseal your vault' : s.confirm ? 'Confirm passphrase' : 'Set vault passphrase';
   const panel = box(title, lines, w, C.amber, 'round');
   return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
@@ -314,9 +314,9 @@ export function renderForgot(s, width = 80, height = 40) {
     ...wrapText('Restore the same vault from your 12-word seed phrase and set a new passphrase.', inner),
     ...wrapText(paint(C.dim, 'Your existing vault file stays untouched until the restore succeeds.'), inner),
     '',
-    `${btn('restore-seed', '[ Restore from seed ]', C.greenBg)}  ${btn('back', '[ Back ]', C.redBg)}`,
+    `${btn('restore-seed', '[ Restore from seed ]', C.greenBg)}  ${btn('back', '[ ← Back ]', C.redBg)}`,
     '',
-    paint(C.dim, 'Enter restore · Esc back · click buttons'),
+    paint(C.dim, 'Enter restore · Esc/← back · click [ ← Back ]'),
   ];
   const panel = box('Forgot passphrase', lines, w, C.amber, 'round');
   return fitFrame([...welcomeHead(width, s.tick || 0, height), ...center(panel, width)].join('\n'), width, height);
@@ -342,6 +342,7 @@ export function renderSeedBackup(s, width = 80, height = 40) {
     `${paint(s.hover === 'copy-seed' ? C.selBg : C.amberBg, ' [ Copy seed ] ')}  ${paint(C.dim, 'press c or click — OSC 52 clipboard')}`,
     ...(s.clipboardMsg ? wrapText(paint(C.amber, s.clipboardMsg), inner) : []),
     ...wrapText(paint(C.green, 'Press Enter when written down (seed is wiped from screen).'), inner),
+    paint(C.redBg, ' [ ← Back ] ') + paint(C.dim, '  Esc/← back to unseal (seed wiped from screen)'),
   ];
   const panel = box('Vault seed — backup', lines, w, C.amber, 'double');
   // Compact head on short terminals so a 24-word seed still fits whole.
@@ -440,7 +441,7 @@ export function paletteLines(selected, inner, compact = false) {
     }
     lines.push('');
   }
-  lines.push(paint(C.dim, '↑↓←→ move · Enter run · Esc close'));
+  lines.push(paint(C.dim, '↑↓→ move · ← back at left edge · Enter run · Esc back'));
   return lines;
 }
 
@@ -467,8 +468,8 @@ export function reviewLines(r, inner) {
     for (const w of r.leak.warnings.slice(0, 2)) lines.push(...wrapText(paint(C.amber, `  ! ${w}`), inner));
   }
   lines.push(r.verdict && !r.verdict.allowed
-    ? paint(C.dim, 'Esc back — fix amount/recipient, guard will not pass this')
-    : paint(C.green, 'Enter confirm & execute · Esc cancel'));
+    ? paint(C.dim, 'Esc/← back — fix amount/recipient, guard will not pass this')
+    : paint(C.green, 'Enter confirm & execute · Esc/← back'));
   return lines;
 }
 
@@ -482,6 +483,21 @@ export function progressBar(pct, w = 24, tick = 0) {
     return paint(snow === '*' ? C.white : snow === '+' ? C.amber : wave < 5 ? C.green : C.amber, snow);
   }).join('');
   return paint(C.dark, '[') + cells + paint(C.dark, ']');
+}
+export const ACTION_VERBS = {
+  wrap: 'seal', unwrap: 'unseal', send: 'send sealed', mint: 'mint',
+  auditor: 'auditor grant', 'auditor-revoke': 'auditor revoke', 'auditor-view': 'auditor view',
+  'guard-cap': 'guard cap', 'guard-budget': 'guard budget', 'guard-operator': 'guard operator',
+  'guard-agent': 'guard agent', 'guard-auditor': 'guard auditor', 'guard-spend': 'guard spend',
+  'guard-remaining': 'guard remaining',
+};
+/** Winter loading text: "* winter unseal 200 ..... 40%" (snow/spark + dots). */
+export function loadingLabel(action, amount, pct, tick = 0) {
+  const verb = ACTION_VERBS[action] || String(action || 'working').replace(/-/g, ' ');
+  const amt = Number(amount) > 0 ? ` ${Number(amount)}` : '';
+  const snow = ['*', '+', '*', '·'][(tick + Math.floor(pct / 10)) % 4];
+  const dots = '.'.repeat(1 + ((tick + Math.floor(pct / 20)) % 5));
+  return `${snow} winter ${verb}${amt} ${dots} ${Math.round(pct)}%`;
 }
 export function versionLine(width = 80, tick = 0) {
   const dots = '.'.repeat(1 + (tick % 3));
@@ -519,7 +535,7 @@ export function shortcutLines(inner) {
   const rows = [
     [':', 'command deck'], ['b', 'balances'], ['a', 'agent chat'], ['?', 'help'],
     ['K', 'shortcuts'], ['z', 'check update'], ['R', 'refresh'], ['/', 'filter ledger'],
-    ['↑↓', 'ledger select'], ['Enter', 'detail / confirm'], ['Esc', 'back'], ['q', 'exit'],
+    ['↑↓', 'ledger select'], ['Enter', 'detail / confirm'], ['Esc / ←', 'back'], ['click', '[ ← Back ] button'], ['q', 'exit'],
     ['l', 'seal vault'], ['u', 'system'], ['Tab', 'next field/chip'], ['click', 'buttons, chips, tx'],
   ];
   const lines = [paint(C.bold, 'SHORTCUTS'), ''];
@@ -633,7 +649,9 @@ export function renderMain(s, width = 120, height = 36) {
   if (s.toast) out.push('  ' + paint(s.toastOk === false ? C.redBg : C.greenBg, ' ' + trunc(s.toast, W - 6) + ' '));
   const lockNote = s.lockIn ? `  ${paint(C.dim, 'auto-lock ' + s.lockIn)}` : '';
   const pct = s.progress ?? 100;
-  const ready = `${progressBar(pct, width >= 95 ? 24 : 16, s.tick || 0)} ${paint(C.bold + C.green, `${pct}%`)} ${paint(C.amber, s.status || 'Ready')}${width >= 95 ? `  ${paint(C.dim, s.adapterLabel || '')}` : ''}${lockNote}`;
+  const ready = s.loading
+    ? `${progressBar(pct, width >= 95 ? 24 : 16, s.tick || 0)} ${paint(C.bold + C.amber, s.status || 'Working')}${lockNote}`
+    : `${progressBar(pct, width >= 95 ? 24 : 16, s.tick || 0)} ${paint(C.bold + C.green, `${pct}%`)} ${paint(C.amber, s.status || 'Ready')}${width >= 95 ? `  ${paint(C.dim, s.adapterLabel || '')}` : ''}${lockNote}`;
   const readyLeft = ' '.repeat(Math.max(0, Math.floor((W - visLen(ready)) / 2)));
   out.push(readyLeft + ready, versionLine(W, s.tick || 0));
   return fitFrame(out.join('\n'), width, height);
