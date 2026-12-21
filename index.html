@@ -178,10 +178,18 @@ figure.shot figcaption{font-family:var(--mono);font-size:13px;color:var(--muted)
 .live-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);margin-right:8px;animation:pulse 2s infinite;vertical-align:1px}
 
 #txfeed-head[hidden],#tx-feed[hidden],#tx-feed-fallback[hidden]{display:none!important}
-.txfeed-head,.txrow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
+.txfeed-head,.txrow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
 .txfeed-head{color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .txrow a{color:var(--green);text-decoration:none;word-break:break-all}
 .txrow a:hover{text-decoration:underline}
+.txbadge{font-size:11px;letter-spacing:.06em;border:1px solid var(--line);border-radius:4px;padding:2px 7px;white-space:nowrap;color:var(--muted)}
+.txbadge.warn{color:#ffb454;border-color:#ffb45466}.txbadge.bad{color:#ff6b6b;border-color:#ff6b6b66}.txbadge.info{color:var(--green);border-color:#3dff8f55}
+#tx-pager{display:flex;gap:6px;flex-wrap:wrap;padding:12px 0 4px;align-items:center}
+#tx-pager .pg{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;min-width:34px;padding:5px 0;font:inherit;font-size:13px;cursor:pointer}
+#tx-pager .pg:hover:not(:disabled){color:var(--green);border-color:var(--green)}
+#tx-pager .pg.on{color:#04140a;background:var(--green);border-color:var(--green);font-weight:700}
+#tx-pager .pg:disabled{opacity:.28;cursor:default}
+#tx-pager .pginfo{color:var(--muted);font-size:12px;margin-left:6px}
 .txmethod{color:var(--amber);border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12.5px;white-space:nowrap}
 @keyframes txnew{from{background:rgba(0,255,140,.14)}to{background:transparent}}
 .txrow.tx-new{animation:txnew 2.4s ease-out}
@@ -422,7 +430,7 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
     <p class="sub">Live feed: every transaction to or from the hackathon deployers
     (0xb818…4ec2, 0x56c5…7b08) and anyone's transactions to the Zama
     confidential-token contracts on BSC testnet are indexed automatically —
-    new hashes appear within seconds. Only the hash and method are shown;
+    new hashes appear within seconds. Hash, method, and honest security signals are shown (reverted, operator or auditor grants, large mint/approve, new deploys, bursts; guard spends stay sealed so an overspend-to-zero cannot be distinguished publicly).
     amounts stay encrypted. The original proof loop (mint, shield, transfer
     37.5 decrypted exactly by the recipient, unshield) is the fallback below
     until the first RPC read succeeds.</p>
@@ -431,8 +439,9 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
         <span class="win-title"><b>fherminal verify</b> — live Zama feed</span><span id="feed-status">CONNECTING…</span></div>
       <div class="win-body">
         <div class="dim">$ fherminal verify --chain 97 --watch zama-contracts</div>
-        <div class="txfeed-head" id="txfeed-head" hidden><span>Transaction Hash</span><span>Method</span></div>
+        <div class="txfeed-head" id="txfeed-head" hidden><span>Transaction Hash</span><span>Signal</span><span>Method</span></div>
         <div id="tx-feed" hidden aria-live="polite"></div>
+        <nav id="tx-pager" hidden aria-label="Transaction feed pages"></nav>
         <div id="tx-feed-fallback">
         <div class="vrow"><span class="chk">✓</span><span class="what">mint 1000 USDCMock</span><span class="res">success</span>
           <span class="hash"><a href="https://testnet.bscscan.com/tx/0xe6721c29f231143275d3c56c07f8c5e5f67aaf7782347e7ca2b4d8b62f39e89e" target="_blank" rel="noopener noreferrer">0xe6721c29…9e89e</a><button class="copy" type="button" data-copy="0xe6721c29f231143275d3c56c07f8c5e5f67aaf7782347e7ca2b4d8b62f39e89e">copy</button></span></div>
@@ -1345,7 +1354,7 @@ fherminal-script.tar.gz      299,188</div>
     "https://data-seed-prebsc-2-s1.bnbchain.org:8545",
     "https://data-seed-prebsc-2-s2.bnbchain.org:8545",
     "https://bsc-testnet.drpc.org"];
-  var seen={},rows=[],lastBlock=0,started=false,busy=false;
+  var seen={},rows=[],lastBlock=0,started=false,busy=false,page=1,PER=8,PAGES=10;
   function hex(n){return "0x"+n.toString(16);}
   function post(url,payload){
     var ctl=("AbortController" in window)?new AbortController():null;
@@ -1378,11 +1387,41 @@ fherminal-script.tar.gz      299,188</div>
       if(!CONTRACTS[to]&&!DEPLOYERS[from]&&!DEPLOYERS[to])return;
       var h=tx.hash.toLowerCase();
       if(seen[h])return;seen[h]=1;
-      fresh.push({hash:tx.hash,method:methodOf(tx),
+      fresh.push({hash:tx.hash,method:methodOf(tx),from:from,to:to,
+        input:tx.input||"0x",
         block:parseInt(tx.blockNumber||"0x0",16),
         idx:parseInt(tx.transactionIndex||"0x0",16)});
     });
     return fresh;
+  }
+  function wordAmt(input,i){
+    var w=(input||"").slice(10+i*64,10+(i+1)*64);
+    if(w.length<64)return 0;
+    try{return Number(BigInt("0x"+w)/1000000n);}catch(e){return 0;}
+  }
+  function signalOf(r){
+    if(r.reverted)return["REVERTED","bad"];
+    var m=r.method;
+    if(m==="contract deploy")return["NEW CONTRACT","warn"];
+    if(m==="setOperator")return["OPERATOR GRANT","warn"];
+    if(m.indexOf("grantAuditor")===0)return["AUDITOR GRANT","warn"];
+    if(m.indexOf("revokeAuditor")===0)return["AUDITOR REVOKE","info"];
+    if(m==="mint"&&wordAmt(r.input,1)>1000000)return["LARGE MINT","warn"];
+    if(m==="approve"&&wordAmt(r.input,1)>1000000)return["LARGE APPROVE","warn"];
+    if(m.indexOf("guard spend")===0)return["GUARD · SEALED","info"];
+    var burst=rows.filter(function(x){return x.from===r.from&&Math.abs(x.block-r.block)<=50;}).length;
+    if(burst>=5)return["BURST ×"+burst,"warn"];
+    return["—",""];
+  }
+  function enrich(url,fresh){
+    if(!fresh.length)return Promise.resolve(fresh);
+    var chunks=[];
+    for(var i=0;i<fresh.length;i+=50)chunks.push(fresh.slice(i,i+50));
+    return Promise.all(chunks.map(function(c){
+      return batch(url,c.map(function(r){return["eth_getTransactionReceipt",[r.hash]];}))
+        .then(function(recs){recs.forEach(function(rc,j){
+          if(rc&&rc.status==="0x0")c[j].reverted=true;});},function(){});
+    })).then(function(){return fresh;});
   }
   function scanLogs(url,from,to){
     var spans=[];
@@ -1440,17 +1479,40 @@ fherminal-script.tar.gz      299,188</div>
   }
   function render(freshHashes){
     rows.sort(function(a,b){return b.block-a.block||b.idx-a.idx;});
-    rows=rows.slice(0,12);
+    rows=rows.slice(0,PER*PAGES);
+    var pages=Math.max(1,Math.min(PAGES,Math.ceil(rows.length/PER)));
+    if(page>pages)page=pages;
     feed.innerHTML="";
-    rows.forEach(function(r){
+    rows.slice((page-1)*PER,page*PER).forEach(function(r){
       var div=document.createElement("div");
       div.className="txrow"+(freshHashes[r.hash.toLowerCase()]?" tx-new":"");
       var a=document.createElement("a");
       a.href="https://testnet.bscscan.com/tx/"+r.hash;
       a.target="_blank";a.rel="noopener noreferrer";a.textContent=r.hash;
+      var sig=signalOf(r);
+      var b=document.createElement("span");b.className="txbadge "+sig[1];b.textContent=sig[0];
       var m=document.createElement("span");m.className="txmethod";m.textContent=r.method;
-      div.appendChild(a);div.appendChild(m);feed.appendChild(div);
+      div.appendChild(a);div.appendChild(b);div.appendChild(m);feed.appendChild(div);
     });
+    var pager=document.getElementById("tx-pager");
+    if(pager){
+      pager.innerHTML="";pager.hidden=false;
+      for(var i=1;i<=PAGES;i++){
+        (function(n){
+          var btn=document.createElement("button");
+          btn.type="button";btn.textContent=n;
+          btn.className="pg"+(n===page?" on":"");
+          btn.disabled=n>pages;
+          btn.setAttribute("aria-label","Page "+n);
+          if(n===page)btn.setAttribute("aria-current","page");
+          btn.addEventListener("click",function(){page=n;render({});});
+          pager.appendChild(btn);
+        })(i);
+      }
+      var info=document.createElement("span");info.className="pginfo";
+      info.textContent="page "+page+"/"+pages+" · "+rows.length+" tx · 8 per page";
+      pager.appendChild(info);
+    }
     if(fallback)fallback.hidden=true;
     if(head)head.hidden=false;
     feed.hidden=false;
@@ -1466,7 +1528,7 @@ fherminal-script.tar.gz      299,188</div>
       var bn=parseInt(bnHex,16);
       var f=from===null?Math.max(0,bn-1600):from;
       if(bn<f)return{bn:bn,fresh:[]};
-      return scan(url,f,bn,from===null).then(function(fresh){return{bn:bn,fresh:fresh};});
+      return scan(url,f,bn,from===null).then(function(fresh){fresh.sort(function(a,b){return b.block-a.block||b.idx-a.idx;});return enrich(url,fresh.slice(0,PER*PAGES));}).then(function(fresh){return{bn:bn,fresh:fresh};});
     }).catch(function(){return attempt(rpcIdx+1,from,to);});
   }
   function poll(initial){
