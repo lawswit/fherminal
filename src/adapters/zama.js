@@ -24,6 +24,14 @@ const DECIMALS = 6;
 const toBase = (amount) => BigInt(Math.round(assertAmountValue(amount) * 10 ** DECIMALS));
 const fromBase = (v) => Number(v) / 10 ** DECIMALS;
 export const txHashOf = (r) => r?.hash ?? r?.txHash ?? r?.transactionHash ?? r?.receipt?.transactionHash ?? null;
+// A mined receipt is not a success: viem reports status 'reverted' for a
+// failed tx. Anything but 'success' must surface as an error, never as an
+// OK receipt (the caller still records the reverted entry in history).
+export function assertTxSuccess(receipt, hash, type) {
+  if (receipt?.status !== 'success') {
+    throw new Error(`${type} transaction reverted on-chain (status=${receipt?.status ?? 'unknown'}, tx ${hash}) — no state changed; check the tx on testnet.bscscan.com before retrying.`);
+  }
+}
 
 export class ZamaAdapter {
   constructor(config = {}) {
@@ -183,7 +191,7 @@ export class ZamaAdapter {
     const hash = await c.walletClient.writeContract({ address: this.config.usdcMockUnderlying, abi: [{ type: 'function', name: 'mint', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint256' }], outputs: [] }], functionName: 'mint', args: [c.account.address, toBase(amount)] });
     const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
     const entry = { id: hash, status: receipt.status, type: 'mint', amount, at: new Date().toISOString() };
-    this.history.push(entry); return entry;
+    this.history.push(entry); assertTxSuccess(receipt, hash, 'mint'); return entry;
   }
   async wrap(amount) {
     assertAmountValue(amount, 'wrap amount');
@@ -291,7 +299,7 @@ export class ZamaAdapter {
     const hash = await c.walletClient.writeContract({ address: this.config.guardV2, abi: this.#guardAbi(), functionName: fn, args });
     const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
     const entry = { id: hash, status: receipt.status, type, amount, recipient, guard: this.config.guardV2, at: new Date().toISOString() };
-    this.history.push(entry); return entry;
+    this.history.push(entry); assertTxSuccess(receipt, hash, type); return entry;
   }
   async #guardEncrypt(amount) {
     const c = await this.#ctx();
@@ -306,7 +314,7 @@ export class ZamaAdapter {
     const hash = await c.walletClient.writeContract({ address: this.config.cUSDCMock, abi: [{ type: 'function', name: 'setOperator', stateMutability: 'nonpayable', inputs: [{ type: 'address' }, { type: 'uint48' }], outputs: [] }], functionName: 'setOperator', args: [this.config.guardV2, until] });
     const receipt = await c.publicClient.waitForTransactionReceipt({ hash });
     const entry = { id: hash, status: receipt.status, type: 'guard-operator', amount: 0, guard: this.config.guardV2, at: new Date().toISOString() };
-    this.history.push(entry); return entry;
+    this.history.push(entry); assertTxSuccess(receipt, hash, 'guard-operator'); return entry;
   }
   async guardSetAgent(address, hours = 1) {
     const agent = assertAddress(address, 'agent address');

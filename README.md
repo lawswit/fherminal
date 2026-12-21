@@ -210,17 +210,17 @@ cap and daily budget on-chain: overspend or an exhausted budget transfers
 exactly 0, with no revert leaking the verdict. Evidence:
 [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md).
 
-## Download v0.2.4
+## Download v0.2.5
 
 | File | Bytes | sha256 |
 | --- | ---: | --- |
-| FHErminal.exe | 103,691,776 | `5a8ac46ac4c34935d081dc88bf28a61ee10d164553bc48ff10839460038decd9` |
-| FHErminal-small.exe | 27,620,864 | `7958ecdfe5759e154fc5609126f4e86a85497a4473988e4ff13069de94e594aa` |
-| fherminal-script.zip | 303,676 | `a4496ab97b47b6d7b55f7322b781b5571649aee7edb9c0c2327107dd9e55afe5` |
-| fherminal-script.tar.gz | 302,066 | `9a5882e5a206180196224917fb233b52383fa69f465dc2c69d791c76d6654c38` |
-| fherminal.torrent | 10,753 | `24a440a44dfbb86453c4b47ca5cbc724739b6e9eea596cc21f92e7a290718d96` |
+| FHErminal.exe | 103,694,848 | `8555fac8eb7422e96a88026b2ccbe9119b24bb9273ea27e09cb7748f1e14864b` |
+| FHErminal-small.exe | 27,098,624 | `9c3c57f85f4f921016e4d872aceb17bb4ce65807a1f5ca53349450ce49741350` |
+| fherminal-script.zip | 304,269 | `6d1555378fe7e254404f8a08562c78fa98afbb2517930b83af254bac5970fb6d` |
+| fherminal-script.tar.gz | 302,696 | `43fd42c22fc72fe3d9aaa2645d5b6a940ac188d36f364fd57dcf126b04b8d649` |
+| fherminal.torrent | 10,663 | `6a2a95e0b69b250740f3013eb775325522d3c4dbc241ed4aca2f53063f13ae3a` |
 
-Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.4 ·
+Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.5 ·
 Torrent magnet and webseed: [TORRENT.md](TORRENT.md). macOS binary is
 coming soon; the script release runs on macOS with Node.js >= 22.
 
@@ -243,16 +243,22 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,620,864 bytes
-  UPX-packed, alongside the standard 103,691,776-byte build in v0.2.4)
-- [x] Torrent download with magnet link and webseed (v0.2.4)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,098,624 bytes
+  UPX-packed, alongside the standard 103,694,848-byte build in v0.2.5)
+- [x] Torrent download with magnet link and webseed (v0.2.5)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat complete in v0.2.4: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
+- [x] Agent chat complete in v0.2.5: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)
 - [x] BSC testnet RPC fallback chain with human-readable network errors (v0.2.2)
 - [x] Windows packaged `.exe` live Zama mode verified on a real Windows machine (v0.2.2 PASS: mint, wrap, confidential send, agent chat, live balances)
+
+- [x] GuardV4 fail-closed allowlist + alias-safe auditor revoke; all five deployed contracts Sourcify exact_match and BscScan Exact Match verified
+- [x] Live Zama transaction feed with security signals (reverted, operator/auditor grants, large mint/approve, new contract, burst), 8 per page, pagination 1-10
+- [x] Brand kit in `docs/brandkit/` and `docs/BRANDKIT.md`; Contact Private links to GitHub Security
+- [x] Web live-wallet e2e verified (connect chain 97, mint, shield, decrypt, unshield, finalize) — `evidence/web-live-wallet-e2e.md`
+- [x] Tx hash click fix (OSC8 wrap/trunc, chat/ledger/receipt clickable)
 
 ### Planned
 
