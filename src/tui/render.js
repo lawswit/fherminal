@@ -423,9 +423,21 @@ export function reviewLines(r, inner) {
   return lines;
 }
 
-function progressBar(pct, w = 28) {
+export const VERSION_LABEL = 'v0.2.6';
+export function progressBar(pct, w = 24, tick = 0) {
   const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * w);
-  return paint(C.amber, '#'.repeat(filled)) + paint(C.dark, '-'.repeat(Math.max(0, w - filled)));
+  const cells = Array.from({ length: w }, (_, i) => {
+    if (i >= filled) return paint(C.dark, '-');
+    const wave = (i + tick) % 8;
+    return paint(wave < 2 ? C.white : wave < 5 ? C.green : C.amber, '#');
+  }).join('');
+  return paint(C.dark, '[') + cells + paint(C.dark, ']');
+}
+export function versionLine(width = 80, tick = 0) {
+  const dots = '.'.repeat(1 + (tick % 3));
+  const label = `${tick % 2 ? '◆' : '◇'} FHErminal ${VERSION_LABEL}${dots}`;
+  const left = ' '.repeat(Math.max(0, Math.floor((width - label.length) / 2)));
+  return left + paint(C.bold + C.green, label);
 }
 
 /**
@@ -456,8 +468,8 @@ export function renderMain(s, width = 120, height = 36) {
   const showTrail = !wide && height >= 28;
   const blanks = wide ? 2 : (height >= 28 ? 2 : 0);
   const deckMax = wide
-    ? Math.max(3, height - 8)
-    : Math.max(3, (height - 1) - 7 - (showTrail ? 4 : 0) - blanks);
+    ? Math.max(3, height - 9)
+    : Math.max(3, (height - 1) - 8 - (showTrail ? 4 : 0) - blanks);
   const deck = box(s.deckTitle || 'cipher deck', (s.deckLines || []).slice(0, deckMax), deckW, C.green, 'corner');
 
   const rail = height >= 30 ? [
@@ -519,9 +531,10 @@ export function renderMain(s, width = 120, height = 36) {
     if (showTrail) out.push('', ...trail.slice(0, 3));
   }
   const lockNote = s.lockIn ? `  ${paint(C.dim, 'auto-lock ' + s.lockIn)}` : '';
-  out.push(width >= 95
-    ? `${progressBar(s.progress ?? 100)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}  ${paint(C.dim, s.adapterLabel || '')}${lockNote}`
-    : `${progressBar(s.progress ?? 100, 16)} ${paint(C.amber, `${s.progress ?? 100}% ${s.status || 'Ready'}`)}${lockNote}`);
+  const pct = s.progress ?? 100;
+  const ready = `${progressBar(pct, width >= 95 ? 24 : 16, s.tick || 0)} ${paint(C.bold + C.green, `${pct}%`)} ${paint(C.amber, s.status || 'Ready')}${width >= 95 ? `  ${paint(C.dim, s.adapterLabel || '')}` : ''}${lockNote}`;
+  const readyLeft = ' '.repeat(Math.max(0, Math.floor((W - visLen(ready)) / 2)));
+  out.push(readyLeft + ready, versionLine(W, s.tick || 0));
   return fitFrame(out.join('\n'), width, height);
 }
 
