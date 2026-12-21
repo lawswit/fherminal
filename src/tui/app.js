@@ -22,7 +22,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { CURRENT_VERSION, checkLatest, pickAsset, downloadVerified, restartCommand } from '../core/update.js';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
-  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
+  renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fieldLines, fitFrame, stripAnsi, visLen, LOGO_MINI, deckCapacity,
 } from './render.js';
 
 const paint = (c, s) => `${c}${s}${C.reset}`;
@@ -255,7 +255,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     deck: 'balances', paletteSel: 0, form: null, review: null, info: [],
     activity: [], selectedActivity: 0, progress: 100, progressLabel: 'Ready',
     tick: 0, rpcUrl: ZAMA_BSC_TESTNET.rpcUrl, rpcUrls: [ZAMA_BSC_TESTNET.rpcUrl], rpcAttempts: [],
-    addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances',
+    addressBook: [], addressBookSel: 0, liveKey: null, agentText: '', agentNote: '', helpScroll: 0, infoScroll: 0, infoSel: 0, infoRef: null, chat: [], chipSel: 0, chipFocus: false, lastActivityAt: Date.now(), autoLockMin: 5, ledgerFilter: '', filterText: null, busy: false, hover: null, btnFocus: 0, exportStage: 'menu', exportSeed: '', animFrame: 0, pendingMnemonic: '', prevDeck: 'balances', toast: '', toastOk: true, toastUntil: 0, balanceHistory: [],
   };
 
   // Repaint in place, never scroll: alternate screen buffer, frame hard-fit
@@ -297,6 +297,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
     lastSize = `${w}x${h}`;
   };
 
+  const isAgentHelp = () => stripAnsi(s.info?.[0] || '') === 'AGENT COMMANDS';
+  function ensureInfo() {
+    if (s.infoRef !== s.info) { s.infoRef = s.info; s.infoScroll = 0; s.infoSel = 0; }
+  }
+  function infoViewport() {
+    return Math.max(2, deckCapacity(out.columns || 80, out.rows || 24, s.activity?.length || 0, Date.now() < s.toastUntil ? s.toast : '') - 1);
+  }
+  function scrollInfo(delta) {
+    ensureInfo();
+    if (isAgentHelp()) {
+      s.infoSel = Math.max(0, Math.min(AGENT_EXAMPLES.length - 1, (s.infoSel || 0) + delta));
+    } else {
+      s.infoScroll = Math.max(0, (s.infoScroll || 0) + delta);
+    }
+  }
+  async function useAgentExample(i) {
+    const chip = AGENT_CHIPS[i]; if (!chip) return draw();
+    s.infoSel = i; s.deck = 'agent'; s.agentText = chip.fill; s.chipSel = i; s.chipFocus = false; s.error = '';
+    if (chip.complete) return runAgentCommand();
+    return draw();
+  }
+
   function deckLines(inner) {
     if (s.deck === 'palette') return paletteLines(s.paletteSel, inner, (out.rows || 24) < 30);
     if (s.deck === 'review' && s.review) return reviewLines(s.review, inner);
@@ -304,7 +326,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const lines = [paint(C.bold, s.form.title), ''];
       s.form.fields.forEach((f, i) => {
         const val = f.value || paint(C.placeholder, f.placeholder || '');
-        lines.push(fieldLine(f.label, val, i === s.form.focus, inner));
+        lines.push(...fieldLines(f.label, val, i === s.form.focus, inner));
       });
       const hints = {
         send: 'Encrypted amount. Guard cap ' + policy.capPerTx + '/tx; over ' + policy.requireAuditAbove + ' set Auditor y. Seal funds first if confidential is low.',
@@ -378,8 +400,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       // to bottom) + a window of chip rows around the selected chip +
       // fixed input/hint at the bottom.
       const rows = out.rows || 24; const cols = out.columns || 120;
-      const wide = cols >= 118;
-      const deckMax = wide ? Math.max(3, rows - 8)
+      const wide = cols >= 100;
+      const deckMax = wide ? Math.max(3, rows - 11)
         : Math.max(3, (rows - 1) - 7 - (rows >= 28 ? 4 : 0) - (rows >= 28 ? 2 : 0));
       const header = [paint(C.bold, 'AGENT CHAT'),
         ...wrapText(paint(C.dim, 'pick a chip or type a command — same seal check before anything moves'), inner)];
@@ -408,6 +430,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const histBudget = Math.max(1, deckMax - header.length - chips.length - input.length - 1);
       return [...header, ...histLines.slice(-histBudget), '', ...chips, ...input].slice(0, deckMax);
     }
+    if (s.deck === 'shortcuts') return shortcutLines(inner);
     if (s.deck === 'help') {
       const all = [
         paint(C.bold, 'HOW FHERMINAL WORKS'), '',
@@ -454,8 +477,30 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return all.slice(start, start + maxRows).flatMap((l) => wrapText(l, inner));
     }
     if (s.deck === 'info') {
-      return [...s.info.flatMap((l) => (l ? wrapText(l, inner) : [''])),
-        paint(C.dim, 'Esc back · : command deck')];
+      ensureInfo();
+      const agentHelp = isAgentHelp();
+      const lines = s.info.flatMap((l, i) => {
+        if (!l) return [''];
+        if (agentHelp && i >= 2 && i < 2 + AGENT_EXAMPLES.length) {
+          const sel = i - 2 === (s.infoSel || 0);
+          const label = `${sel ? '▸' : ' '} ${AGENT_EXAMPLES[i - 2]}`;
+          return [sel ? paint(C.selBg, pad(label, inner)) : paint(C.amber, label)];
+        }
+        return wrapText(l, inner);
+      });
+      const viewport = infoViewport();
+      const maxScroll = Math.max(0, lines.length - viewport);
+      if (agentHelp) {
+        const selLine = 2 + (s.infoSel || 0);
+        if (selLine < s.infoScroll) s.infoScroll = selLine;
+        if (selLine >= s.infoScroll + viewport) s.infoScroll = selLine - viewport + 1;
+      }
+      s.infoScroll = Math.max(0, Math.min(s.infoScroll || 0, maxScroll));
+      const hint = agentHelp
+        ? '↑↓/wheel scroll · Enter/click use command · Esc back · : command deck'
+        : '↑↓/wheel scroll · Enter page down · Esc back · : command deck';
+      return [...lines.slice(s.infoScroll, s.infoScroll + viewport),
+        paint(C.dim, trunc(hint + (maxScroll ? ` · ${s.infoScroll + 1}-${Math.min(lines.length, s.infoScroll + viewport)}/${lines.length}` : ''), inner))];
     }
     const b = s.balances || {};
     return [
@@ -474,8 +519,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
   }
 
   function mainState(w) {
-    const deckW = w >= 118 ? (w - 1) - 28 - 24 - 4 : w - 1; // match renderMain layout
-    const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check', agent: 'agent', help: 'help' };
+    const deckW = w >= 100 ? (w - 1) - 24 - 3 : w - 1; // match renderMain layout
+    const titles = { palette: 'command deck', addressbook: 'address book', form: 'cipher deck', review: 'seal check', agent: 'agent', help: 'help', shortcuts: 'shortcuts' };
     return {
       name: s.walletName, address: s.address,
       handle: s.balances?.confidentialHandle, network: 'BSC Testnet',
@@ -490,6 +535,10 @@ export async function runTui({ adapterName = 'local' } = {}) {
         ? `${Math.max(0, Math.ceil((s.autoLockMin * 60000 - (Date.now() - s.lastActivityAt)) / 1000))}s`
         : '',
       progress: s.progress, status: s.progressLabel, tick: s.tick, hover: s.hover,
+      balanceHistory: s.balanceHistory,
+      guardCap: policy.dailyCap,
+      guardUsed: s.activity.filter((a) => ['send', 'guard-spend'].includes(a.type)).reduce((n, a) => n + (Number(a.amount) || 0), 0),
+      toast: Date.now() < s.toastUntil ? s.toast : '', toastOk: s.toastOk,
       btnFocusId: ['export-seed', 'copy-address', 'export-back'][s.btnFocus % 3],
     };
   }
@@ -511,6 +560,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
     s.activity = [...(s.adapter.history || [])].reverse();
     try {
       s.balances = await s.adapter.balances();
+      if (Number.isFinite(s.balances?.confidential)) s.balanceHistory = [...s.balanceHistory, s.balances.confidential].slice(-24);
       if (s.balances.address) s.address = s.balances.address;
       if (s.balances.rpcUrl) s.rpcUrl = s.balances.rpcUrl;
       if (s.balances.rpcAttempts) s.rpcAttempts = s.balances.rpcAttempts;
@@ -1103,6 +1153,8 @@ export async function runTui({ adapterName = 'local' } = {}) {
       }
       const isTx = /^0x[0-9a-fA-F]{64}$/.test(receipt.id || '');
       if (isTx) s.lastTx = receipt.id;
+      s.toast = isTx ? `✓ ${r.action} OK · tx ${receipt.id.slice(0, 10)}…${receipt.id.slice(-6)}` : `✓ ${r.action} OK · simulated receipt ${receipt.id}`;
+      s.toastOk = true; s.toastUntil = Date.now() + 6000;
       s.info = [`${r.action.toUpperCase()} OK`, '',
         isTx ? `tx       ${txLink(receipt.id, receipt.id)}` : `receipt  ${receipt.id}`,
         ...(isTx ? [paint(C.dim, 'Ctrl+click / click the hash -> testnet.bscscan.com')] : []),
@@ -1121,6 +1173,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.selectedActivity = 0;
       s.deck = 'info'; draw();
     } catch (e) {
+      s.toast = `✗ ${r.action} FAILED`; s.toastOk = false; s.toastUntil = Date.now() + 6000;
       s.info = [paint(C.red, `${r.action.toUpperCase()} FAILED`), '',
         ...friendlyError(e, { context: r.action }).lines];
       s.deck = 'info';
@@ -1432,11 +1485,13 @@ export async function runTui({ adapterName = 'local' } = {}) {
       if (esc || key === 'b' || key === '?') s.deck = 'balances';
       else if (key === '\x1b[B' || key === 'j') s.helpScroll = (s.helpScroll || 0) + 1;
       else if (key === '\x1b[A' || key === 'k') s.helpScroll = Math.max(0, (s.helpScroll || 0) - 1);
-      else if (key === 'pagedown') s.helpScroll = (s.helpScroll || 0) + 8;
+      else if (key === 'pagedown' || key === '\r' || key === ' ') s.helpScroll = (s.helpScroll || 0) + 8;
       else if (key === 'pageup') s.helpScroll = Math.max(0, (s.helpScroll || 0) - 8);
       else if (key === ':') s.deck = 'palette';
       return draw();
     }
+    if (s.deck === 'shortcuts') { if (esc || key === 'K' || key === 'b') s.deck = 'balances'; return draw(); }
+    if (key === 'K' && s.deck !== 'form' && s.deck !== 'agent') { s.deck = 'shortcuts'; return draw(); }
     if (key === '?' && s.deck !== 'form') { s.deck = 'help'; s.helpScroll = 0; return draw(); }
     if (s.deck === 'palette') {
       const n = PALETTE_FLAT.length;
@@ -1446,7 +1501,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         // (paletteCols for the current deck width; compact = group rows).
         // Left/right within the visual row (wrap), up/down between rows
         // keeping the column (clamped, wrap at ends).
-        const deckW = (out.columns || 80) >= 118 ? (out.columns - 1) - 28 - 24 - 3 : (out.columns || 80) - 1;
+        const deckW = (out.columns || 80) >= 100 ? (out.columns - 1) - 28 - 3 : (out.columns || 80) - 1;
         const cols = (out.rows || 24) < 30 ? 4 : paletteCols(Math.max(30, deckW - 4));
         const rows = []; let base = 0;
         for (const g of PALETTE_GROUPS) {
@@ -1511,7 +1566,18 @@ export async function runTui({ adapterName = 'local' } = {}) {
       return draw();
     }
     if (s.deck === 'info') {
+      ensureInfo();
       if (esc || key === 'b') s.deck = 'balances';
+      else if (key === '\x1b[B' || key === 'j') scrollInfo(1);
+      else if (key === '\x1b[A' || key === 'k') scrollInfo(-1);
+      else if (key === 'pagedown' || key === ' ') scrollInfo(infoViewport() - 1);
+      else if (key === 'pageup') scrollInfo(-(infoViewport() - 1));
+      else if (key === 'home') { if (isAgentHelp()) s.infoSel = 0; else s.infoScroll = 0; }
+      else if (key === 'end') { if (isAgentHelp()) s.infoSel = AGENT_EXAMPLES.length - 1; else s.infoScroll = Number.MAX_SAFE_INTEGER; }
+      else if (key === '\r') {
+        if (isAgentHelp()) return useAgentExample(s.infoSel || 0);
+        scrollInfo(infoViewport() - 1);
+      }
       else if (key === ':') s.deck = 'palette';
       else if (key === 'q') { s.prevDeck = 'info'; s.deck = 'exit'; s.btnFocus = 1; }
       else if (key === 'l') return startForm('lock');
@@ -1576,7 +1642,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         add('export-seed', '[ Export seed ]'); add('copy-address', '[ Copy address ]');
         add('copy-export-seed', '[ Copy seed ]'); add('export-back', '[ Back ]');
       } else if (s.deck === 'agent') AGENT_CHIPS.forEach((c, i) => add(`chip:${i}`, `[ ${c.label} ]`));
-      else if (s.deck === 'info') { add('back', 'Esc back'); add('palette-open', ': command deck'); }
+      else if (s.deck === 'info') { if (isAgentHelp()) AGENT_EXAMPLES.forEach((e, i) => add(`agent-cmd:${i}`, e)); add('back', 'Esc back'); add('palette-open', ': command deck'); }
       else { add('palette-open', ': command deck'); add('palette-open', ': deck'); add('copy-address', ' copy '); }
     }
     return T;
@@ -1597,15 +1663,28 @@ export async function runTui({ adapterName = 'local' } = {}) {
       const hit = known.find((h) => h.startsWith(head) && h.endsWith(tail));
       if (hit) return `open-tx:${hit}`;
     }
+    let best = null;
     for (const t of clickTargets()) {
       const at = line.indexOf(t.label);
       if (at === -1) continue;
       const start = visLen(line.slice(0, at)) + 1;
-      if (x >= start - 1 && x <= start + visLen(t.label)) return t.id;
+      if (x >= start - 1 && x <= start + visLen(t.label)
+        && (!best || visLen(t.label) > visLen(best.label))) best = t;
     }
-    return null;
+    return best?.id || null;
   }
   async function onMouse(m) {
+    if (m.button === 64 || m.button === 65) { // mouse wheel up/down
+      const delta = m.button === 65 ? 3 : -3;
+      if (s.screen === 'main' && s.deck === 'info') { scrollInfo(delta); return draw(); }
+      if (s.screen === 'main' && s.deck === 'help') { s.helpScroll = Math.max(0, (s.helpScroll || 0) + delta); return draw(); }
+      if (s.screen === 'main' && s.deck === 'agent') {
+        s.chipFocus = true;
+        s.chipSel = Math.max(0, Math.min(AGENT_CHIPS.length - 1, s.chipSel + delta));
+        return draw();
+      }
+      return;
+    }
     const motion = (m.button & 32) !== 0;
     const id = hitTest(m.x, m.y);
     if (motion) { // hover (1003): highlight / preselect, never activate
@@ -1616,6 +1695,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
         if (id?.startsWith('mode')) s.modeIndex = Number(id.slice(4));
         if (id?.startsWith('field:') && s.form) s.form.focus = Number(id.slice(6));
         if (id?.startsWith('chip:')) { s.chipSel = Number(id.slice(5)); s.chipFocus = true; }
+        if (id?.startsWith('agent-cmd:')) s.infoSel = Number(id.slice(10));
         if (id?.startsWith('addr:')) s.addressBookSel = Number(id.slice(5));
         const btnIds = s.screen === 'unlock' ? ['unseal', 'forgot', 'back']
           : s.screen === 'password' ? ['seal', 'back']
@@ -1647,6 +1727,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       s.paletteSel = PALETTE_FLAT.findIndex((a) => `palette:${a.id}` === id);
       return startForm(PALETTE_FLAT[s.paletteSel].id);
     }
+    if (id.startsWith('agent-cmd:')) return useAgentExample(Number(id.slice(10)));
     if (id.startsWith('chip:')) {
       s.chipSel = Number(id.slice(5));
       const chip = AGENT_CHIPS[s.chipSel];

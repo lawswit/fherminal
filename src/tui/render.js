@@ -193,6 +193,14 @@ export function fieldLine(label, value, selected, width) {
   const text = pad(`${pad(label, 14)}${stripAnsi(shown)}`, width);
   return selected ? paint(C.selBg, text) : `${paint(C.gray, pad(label, 14))}${shown}`;
 }
+export function fieldLines(label, value, selected, width) {
+  const avail = Math.max(8, width - 14);
+  const plain = stripAnsi(String(value));
+  if (visLen(plain) <= avail) return [fieldLine(label, value, selected, width)];
+  const chunks=[]; let rest=plain;
+  while (rest.length) { chunks.push(rest.slice(0, avail)); rest=rest.slice(avail); }
+  return chunks.map((c,i)=>{ const text=pad(`${pad(i?'':label,14)}${c}`,width); return selected?paint(C.selBg,text):`${paint(C.gray,pad(i?'':label,14))}${c}`; });
+}
 const field = fieldLine;
 function welcomeHead(width, tick, height = 40) {
   const lines = [];
@@ -347,7 +355,6 @@ export const PALETTE_GROUPS = [
     { id: 'agent', label: 'Agent command', sub: 'type commands' },
     { id: 'help', label: 'Help / how it works', sub: 'press ? anytime' },
     { id: 'wallets', label: 'Switch wallet', sub: 'multi-vault' },
-    { id: 'wallets', label: 'Switch wallet', sub: 'multi-vault' },
   ] },
 ];
 export const PALETTE_FLAT = PALETTE_GROUPS.flatMap((g) => g.actions.map((a) => ({ ...a, group: g.group })));
@@ -440,6 +447,56 @@ export function versionLine(width = 80, tick = 0) {
   return left + paint(C.bold + C.green, label);
 }
 
+export function sparkline(values, w = 24) {
+  const vals = (values || []).filter((v) => Number.isFinite(v)).slice(-w);
+  if (!vals.length) return paint(C.dark, '·'.repeat(Math.min(w, 12)));
+  const blocks = '▁▂▃▄▅▆▇█'; const min = Math.min(...vals); const max = Math.max(...vals);
+  return vals.map((v) => paint(C.magenta, blocks[max === min ? 3 : Math.round(((v - min) / (max - min)) * 7)])).join('');
+}
+export function guardMeter(used = 0, cap = 1000, w = 18) {
+  const ratio = cap > 0 ? Math.min(1, Math.max(0, used / cap)) : 0;
+  const filled = Math.round(ratio * w);
+  const color = ratio >= 0.9 ? C.red : ratio >= 0.6 ? C.amber : C.green;
+  return paint(color, '█'.repeat(filled)) + paint(C.dark, '░'.repeat(w - filled))
+    + ` ${Math.round(ratio * 100)}%`;
+}
+export function ledgerStrip(activity, selected, width, maxRows = 3) {
+  const lines = [paint(C.amber, 'ledger trail') + paint(C.dim, '  ↑↓ select · Enter detail / tx hash · / filter')];
+  if (!activity?.length) { lines.push(paint(C.dim, '(trail is empty — seal, send or mint to start it)')); return lines; }
+  const start = Math.max(0, Math.min(selected - Math.floor(maxRows / 2), Math.max(0, activity.length - maxRows)));
+  activity.slice(start, start + maxRows).forEach((a, i) => {
+    const idx = start + i;
+    const hash = /^0x[0-9a-fA-F]{64}$/.test(a.id || '') ? ' ' + txLink(a.id, `${a.id.slice(0, 10)}…${a.id.slice(-6)}`) : '';
+    const line = trunc(`${idx === selected ? '▸' : ' '} ${pad(String(a.type || ''), 18)} ${pad(String(a.amount ?? ''), 12)} ${pad(String(a.status || ''), 10)}${hash}`, width);
+    lines.push(idx === selected ? paint(C.selBg, pad(stripAnsi(line), Math.min(width, visLen(line) + 1))) : line);
+  });
+  return lines;
+}
+export function shortcutLines(inner) {
+  const rows = [
+    [':', 'command deck'], ['b', 'balances'], ['a', 'agent chat'], ['?', 'help'],
+    ['K', 'shortcuts'], ['z', 'check update'], ['R', 'refresh'], ['/', 'filter ledger'],
+    ['↑↓', 'ledger select'], ['Enter', 'detail / confirm'], ['Esc', 'back'], ['q', 'exit'],
+    ['l', 'seal vault'], ['u', 'system'], ['Tab', 'next field/chip'], ['click', 'buttons, chips, tx'],
+  ];
+  const lines = [paint(C.bold, 'SHORTCUTS'), ''];
+  const cols = inner >= 64 ? 2 : 1; const cw = Math.floor(inner / cols);
+  for (let i = 0; i < rows.length; i += cols) {
+    lines.push(rows.slice(i, i + cols).map(([k, v]) => pad(paint(C.green, pad(k, 7)) + v, cw)).join(''));
+  }
+  lines.push('', paint(C.dim, 'Esc/K close · ? full help'));
+  return lines;
+}
+
+export function deckCapacity(width = 120, height = 36, activityLen = 0, toast = '') {
+  const wide = width >= 100;
+  const ledgerRows = height >= 36 ? 3 : 2;
+  const ledgerLen = height >= 28 ? 2 + (activityLen ? Math.min(ledgerRows, activityLen) : 1) : 0;
+  const chrome = 2 + 1 + ledgerLen + (toast ? 1 : 0) + 2;
+  const bodyRows = Math.max(4, (height - 1) - chrome);
+  return Math.max(3, wide ? bodyRows - 2 : bodyRows - 4);
+}
+
 /**
  * Main screen — left rail (logo/nav/balances) | cipher deck | ledger trail,
  * one-line status header, block progress footer.
@@ -448,50 +505,59 @@ export function renderMain(s, width = 120, height = 36) {
   const W = Math.max(59, width - 1); // never write the last column
   const b = s.balances || {};
   const out = [];
-  // Header shrinks by width so GUARD ARMED is never truncated away.
-  let header = `${paint(C.bold + C.green, '▛ FHErminal')} ${paint(C.gray, '·')} `
-    + paint(C.amber, width >= 80 ? 'BSC testnet · chain 97' : 'BSC 97');
-  if (width >= 80) header += ` ${paint(C.gray, '· gas')} ${paint(C.magenta, String(s.gas || '—').replace('RPC unreachable', 'RPC down'))}`;
-  header += ` ${paint((s.tick || 0) % 2 ? C.amberBg : C.greenBg, ' GUARD ARMED ')}`;
-  if (width >= 110) header += ` ${paint(C.dim, s.adapterLabel || '')}`;
+  // Header status pills; shrinks by width so GUARD ARMED is never truncated.
+  const pill = (bg, label) => paint(bg, ` ${label} `);
+  let header = paint(C.bold + C.green, '▛ FHErminal')
+    + ' ' + pill(C.amberBg, width >= 80 ? 'BSC testnet · chain 97' : 'BSC 97');
+  if (width >= 80) header += ' ' + pill(C.inputBg, `gas ${String(s.gas || '—').replace('RPC unreachable', 'RPC down')}`);
+  header += ' ' + pill((s.tick || 0) % 2 ? C.amberBg : C.greenBg, 'GUARD ARMED');
+  if (width >= 110 && s.adapterLabel) header += ' ' + pill(C.selBg, s.adapterLabel);
   out.push(header);
   out.push(paint(C.dark, '─'.repeat(Math.min(W, 160))));
 
-  const wide = width >= 118; // rail+deck+trail only when truly roomy; below that the deck gets full width
-  const railW = wide ? 28 : W;
-  const trailW = wide ? 24 : W;
-  const deckW = wide ? W - railW - trailW - 4 : W; // 2-space left gutter + 2 separators = W total
-  // Deck content budget = rows-1 minus actual chrome, so verdicts, hints and
-  // form errors stay visible at 60x20 / 80x24 instead of being sliced off.
-  // Non-wide chrome: header+rule(2) rail(2) box borders(2) footer(1);
-  // trail + blanks only when the terminal is tall enough to afford them.
-  const showTrail = !wide && height >= 28;
-  const blanks = wide ? 2 : (height >= 28 ? 2 : 0);
-  const deckMax = wide
-    ? Math.max(3, height - 9)
-    : Math.max(3, (height - 1) - 8 - (showTrail ? 4 : 0) - blanks);
+  const wide = width >= 100; // card rail + dominant green deck; ledger panel full width below
+  const railW = wide ? 26 : W;
+  const deckW = wide ? W - railW - 3 : W;
+  // Ledger panel (borders + rows) sits full width under rail+deck whenever
+  // the terminal is tall enough; deck budget shrinks so verdicts, hints and
+  // form errors stay visible instead of being sliced off.
+  const ledgerRows = height >= 36 ? 3 : 2;
+  const showTrail = height >= 28;
+  const ledger = showTrail
+    ? box('ledger trail · ↑↓ select · Enter detail / tx hash · / filter',
+      ledgerStrip(s.activity, s.selectedActivity || 0, W - 6, ledgerRows).slice(1), W - 2, C.amber, 'round')
+    : [];
+  const blanks = 1;
+  const chrome = 2 + blanks + ledger.length + (s.toast ? 1 : 0) + 2;
+  const bodyRows = Math.max(4, (height - 1) - chrome);
+  const deckMax = deckCapacity(width, height, s.activity?.length || 0, s.toast);
   const deck = box(s.deckTitle || 'cipher deck', (s.deckLines || []).slice(0, deckMax), deckW, C.green, 'corner');
 
+  const card = (title, lines, color) => box(title, lines, railW, color, 'round');
   const rail = height >= 30 ? [
-    ...LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)),
-    '',
-    paint(C.gray, 'wallet ') + paint(C.white, trunc(s.name || 'vault', Math.max(4, railW - 7))),
-    paint(C.amber, shortAddr(s.address)) + ' ' + paint(C.greenBg, ' copy '),
-    paint(C.magenta, 'sealed ' + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)),
-    '',
-    paint(C.gray, 'balances'),
-    paint(C.magenta, `▓ SEALED  ${money(b.confidential)}`),
-    paint(C.dim, '  amount encrypted'),
-    `○ OPEN    ${money(b.public)}`,
-    paint(C.dim, '  visible on-chain'),
-    paint(C.amber, `tBNB      ${s.tbnb || 'simulation'}`),
-    '',
-    paint(C.gray, 'navigate'),
-    paint(C.green, ':') + ' command deck',
-    paint(C.green, 'b') + ' balances   ' + paint(C.green, 'u') + ' system',
-    paint(C.green, 'l') + ' seal vault ' + paint(C.green, 'q') + ' exit',
-    paint(C.green, '?') + ' help       ' + paint(C.green, 'a') + ' agent',
-    paint(C.green, 'z') + ' check update',
+    ...(height >= 36 ? LOGO_MINI.map((l, i) => paint(i === 3 ? C.amber : C.green, l)) : []),
+    ...card('wallet', [
+      paint(C.gray, 'wallet ') + paint(C.white, trunc(s.name || 'vault', railW - 11)),
+      paint(C.amber, shortAddr(s.address)) + ' ' + paint(C.greenBg, ' copy '),
+      trunc(paint(C.magenta, pad('sealed', 8) + scramble(shortHandle(b.confidentialHandle || s.handle), s.tick || 0)), railW - 4),
+    ], C.amber),
+    ...card('balances', [
+      paint(C.magenta, pad('▓ SEALED', 10)) + (Math.abs(b.confidential||0) >= 1e6 ? '$' + (b.confidential/1e6).toFixed(2) + 'M' : money(b.confidential)),
+      paint(C.dim, '  amount encrypted'),
+      pad('○ OPEN', 10) + (Math.abs(b.public||0) >= 1e6 ? '$' + (b.public/1e6).toFixed(2) + 'M' : money(b.public)),
+      paint(C.dim, '  visible on-chain'),
+      paint(C.amber, pad('tBNB', 10)) + (s.tbnb || 'simulation'),
+      ...(height >= 36 ? [paint(C.dim, pad('sealed', 8)) + sparkline(s.balanceHistory, 14)] : []),
+      paint(C.dim, pad('guard', 8)) + guardMeter(s.guardUsed || 0, s.guardCap || 1000, 9),
+      ...(height >= 36 ? [paint(C.dim, pad('daily', 8) + `${s.guardUsed || 0}/${s.guardCap || 1000}`)] : []),
+    ], C.magenta),
+    ...card('navigate', [
+      paint(C.green, ':') + ' command deck',
+      pad(paint(C.green, 'b') + ' balances', 13) + paint(C.green, 'u') + ' system',
+      pad(paint(C.green, 'l') + ' seal vault', 13) + paint(C.green, 'q') + ' exit',
+      pad(paint(C.green, '?') + ' help', 13) + paint(C.green, 'a') + ' agent',
+      paint(C.green, 'z') + ' check update',
+    ], C.green),
   ] : [
     paint(C.bold + C.green, 'FHErminal'),
     paint(C.gray, trunc(s.name || 'vault', railW)),
@@ -504,21 +570,12 @@ export function renderMain(s, width = 120, height = 36) {
     paint(C.green, ':') + ' deck · ' + paint(C.green, 'q') + ' quit',
     paint(C.green, 'l') + ' seal · ' + paint(C.green, 'b') + ' balances · ' + paint(C.green, 'z') + ' update',
   ];
-  const trail = [paint(C.amber, 'ledger trail'), paint(C.dim, '↑↓ · Enter to review')];
-  if (!s.activity?.length) trail.push(paint(C.dim, '(trail is empty)'));
-  else s.activity.slice(0, 10).forEach((a, i) => {
-    const line = trunc(`${a.type} ${a.amount} ${a.status}`, trailW);
-    trail.push(i === (s.selectedActivity || 0) ? paint(C.selBg, ' ' + line + ' ') : ' ' + line);
-  });
-  trail.push('', paint(C.dim, 'amounts encrypted ·'), paint(C.dim, 'addresses honest'));
-
   if (wide) {
     out.push('');
-    const rows = Math.min(Math.max(deck.length, rail.length, trail.length), Math.max(4, height - 6));
+    const rows = Math.min(Math.max(deck.length, rail.length), bodyRows);
     for (let i = 0; i < rows; i += 1) {
-      out.push(`  ${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)} ${pad(trail[i] || '', trailW)}`);
+      out.push(`  ${pad(rail[i] || '', railW)} ${pad(deck[i] || '', deckW)}`);
     }
-    out.push('');
   } else {
     const railCompact = [
       paint(C.amber, trunc(`${s.name || 'vault'} · ${shortAddr(s.address)}`, W)),
@@ -526,10 +583,11 @@ export function renderMain(s, width = 120, height = 36) {
       + '   ' + paint(C.amber, `tBNB ${s.tbnb || 'simulation'}`), W),
     ];
     out.push(...railCompact);
-    if (blanks) out.push('');
+    out.push('');
     out.push(...deck);
-    if (showTrail) out.push('', ...trail.slice(0, 3));
   }
+  if (ledger.length) out.push(...ledger.map((l) => '  ' + l));
+  if (s.toast) out.push('  ' + paint(s.toastOk === false ? C.redBg : C.greenBg, ' ' + trunc(s.toast, W - 6) + ' '));
   const lockNote = s.lockIn ? `  ${paint(C.dim, 'auto-lock ' + s.lockIn)}` : '';
   const pct = s.progress ?? 100;
   const ready = `${progressBar(pct, width >= 95 ? 24 : 16, s.tick || 0)} ${paint(C.bold + C.green, `${pct}%`)} ${paint(C.amber, s.status || 'Ready')}${width >= 95 ? `  ${paint(C.dim, s.adapterLabel || '')}` : ''}${lockNote}`;

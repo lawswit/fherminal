@@ -41,11 +41,11 @@ test('main screen has status line, rail, cipher deck, ledger trail', () => {
     activity: [], progress: 10, status: 'Working',
   }, 130, 40));
   for (const needle of ['FHErminal', 'chain 97', 'GUARD ARMED', 'balances', 'SEALED', 'OPEN',
-    'command deck', 'Send sealed', 'Seal funds', 'ledger trail', '(trail is empty)',
-    ': command deck', '10% Working', 'amounts encrypted ·', 'addresses honest']) {
+    'command deck', 'Send sealed', 'Seal funds', 'ledger trail', '(trail is empty',
+    ': command deck', '10% Working', 'amount encrypted', 'visible on-chain', 'FHErminal v0.2.6']) {
     assert.ok(frame.includes(needle), `missing ${needle}`);
   }
-  assert.equal(PALETTE_FLAT.length, 16);
+  assert.equal(PALETTE_FLAT.length, 15);
 });
 
 test('review lines show policy rejection and leak score', () => {
@@ -832,8 +832,8 @@ test('money grouping, ASCII mini logo gutter, wallet one line', async () => {
     adapterLabel: 'ZAMA BSC TESTNET LIVE', gas: '0.100 / 0.200 gwei', tbnb: '0.0197 tBNB',
   }, 130, 40));
   assert.match(frame, /wallet 1/);
-  assert.match(frame, /\$1,010,084\.00/);
-  assert.match(frame, /mint 1000000 success/);
+  assert.match(frame, /\$1\.01M/);
+  assert.match(frame, /mint\s+1000000\s+success/);
   assert.ok(frame.split('\n').some((l) => l.startsWith('  ####')));
 });
 
@@ -983,4 +983,94 @@ sys.stdout.buffer.write(out)
   const out = res.stdout.toString('utf8');
   assert.ok(out.includes(`]8;;https://testnet.bscscan.com/tx/${hash}`), 'OSC8 ledger link emitted');
   assert.ok(out.includes('Opening BscScan tx 0xcdcdcdcd'), 'mouse click resolved truncated hash\n' + String(res.stderr).slice(-3500));
+});
+
+test('PTY 100x30: agent help wheel/arrow scroll, Enter and click use command', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fherminal-agenthelp-'));
+  process.env.FHERMINAL_HOME = home;
+  const seed = [...Array(11).fill('abandon'), 'about'].join(' ');
+  saveWallet({ name: 'wallet', address: '0x9858EfFD232B4033E47d90003D61f6f0fF003bA8', mnemonic: seed }, 'old-password-1');
+  delete process.env.FHERMINAL_HOME;
+  const py = `
+import os, pty, select, struct, fcntl, termios, time, sys, re
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['FHERMINAL_HOME'] = ${JSON.stringify('HOME_PLACEHOLDER')}
+    os.environ['FHERMINAL_NO_OPEN'] = '1'
+    os.execvp('node', ['node', 'src/cli.js', 'tui'])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 30, 100, 0, 0))
+out = b''
+def drain(quiet=0.35, timeout=6.0):
+    global out
+    end = time.time() + timeout; last = time.time(); got = False
+    while time.time() < end:
+        r, _, _ = select.select([fd], [], [], 0.05)
+        if r:
+            try: data = os.read(fd, 65536)
+            except OSError: break
+            if not data: break
+            out += data; got = True; last = time.time()
+        elif got and time.time() - last >= quiet:
+            break
+def screen():
+    rows = [[' ']*100 for _ in range(30)]; r = c = 0
+    txt = out.decode('utf-8', 'replace'); i = 0
+    while i < len(txt):
+        ch = txt[i]
+        if ch == '\\x1b':
+            m = re.match(r'\\x1b\\[([0-9;?]*)([A-Za-z])', txt[i:])
+            if m:
+                params, cmd = m.groups(); i += m.end()
+                if cmd == 'H':
+                    p = params.split(';'); r = int(p[0] or 1)-1; c = int(p[1] or 1)-1 if len(p)>1 else 0
+                elif cmd == 'K':
+                    for x in range(c, 100): rows[r][x] = ' '
+                elif cmd == 'J':
+                    for y in range(r, 30):
+                        for x in range(c if y==r else 0, 100): rows[y][x] = ' '
+                continue
+            m = re.match(r'\\x1b\\][^\\x07]*\\x07', txt[i:])
+            if m: i += m.end(); continue
+            i += 1; continue
+        if ch == '\\r': c = 0
+        elif ch == '\\n': r = min(29, r+1); c = 0
+        elif ch >= ' ':
+            if 0 <= r < 30 and 0 <= c < 100: rows[r][c] = ch
+            c += 1
+        i += 1
+    return '\\n'.join(''.join(row) for row in rows)
+def send(data, quiet=0.35):
+    os.write(fd, data); drain(quiet)
+send(b'old-password-1\\r', 0.7)
+send(b'a')
+for ch in b'help': send(bytes([ch]), 0.06)
+send(b'\\r', 0.6)
+s = screen(); print(s, file=sys.stderr)
+assert 'AGENT COMMANDS' in s and 'wheel scroll' in s, 'agent help + hint'
+# mouse wheel down x6 (+18) then arrow down (+1) -> auditor view 0x... selected
+for _ in range(6): send(b'\\x1b[<65;60;10M', 0.12)
+send(b'\\x1b[B', 0.5)
+s = screen(); print(s, file=sys.stderr)
+assert 'auditor view' in s, 'wheel+arrow scrolled to later commands'
+send(b'\\r', 0.6)  # Enter uses selected incomplete command -> fills agent input
+s = screen(); print(s, file=sys.stderr)
+assert 'auditor view 0x' in s and 'AGENT CHAT' in s, 'Enter filled agent input'
+# clear input, reopen help, click balance command -> runs it
+send(b'\\x15', 0.2)
+for ch in b'help': send(bytes([ch]), 0.06)
+send(b'\\r', 0.6)
+lines = screen().split('\\n'); target = None
+for y, line in enumerate(lines):
+    at = line.find('balance')
+    if at >= 0 and 'AGENT' not in line: target = (at+2, y+1); break
+assert target, 'balance command visible for click'
+x, y = target
+send(f'\\x1b[<0;{x};{y}M\\x1b[<0;{x};{y}m'.encode(), 0.7)
+s = screen(); print(s, file=sys.stderr)
+assert 'BALANCES' in s, 'click ran balance command'
+send(b'q'); send(b'y', 0.6)
+sys.stdout.buffer.write(out)
+`.replace('HOME_PLACEHOLDER', home);
+  const res = spawnSync('python3', ['-c', py], { timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(res.status, 0, String(res.stderr).slice(-4000));
 });
