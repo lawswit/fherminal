@@ -64,6 +64,6 @@ private report channel before running it.
 
 ## Contact
 
-**Contact Private – Submit via Security and Quality**
+**[Contact Private – Submit via Security and Quality](https://github.com/lawswit/fherminal/security)**
 
 GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information.

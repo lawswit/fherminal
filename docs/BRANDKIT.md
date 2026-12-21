@@ -9,7 +9,7 @@
 
 ## Official communication identity
 
-**Contact Private – Submit via Security and Quality**
+**[Contact Private – Submit via Security and Quality](https://github.com/lawswit/fherminal/security)**
 
 GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information. Security reports follow [SECURITY.md](../SECURITY.md).
 
@@ -85,4 +85,4 @@ Tokens are available as [`brandkit/tokens.css`](brandkit/tokens.css) and [`brand
 
 Direct, technical, honest about boundaries. Say what is encrypted, what remains public, and who can decrypt. Never claim sender/recipient hiding when addresses and timing remain public.
 
-**Contact Private – Submit via Security and Quality**
+**[Contact Private – Submit via Security and Quality](https://github.com/lawswit/fherminal/security)**
