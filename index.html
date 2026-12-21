@@ -419,8 +419,9 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
   <div class="wrap">
     <p class="eyebrow">fherminal verify <span class="arg">--chain 97 --live</span></p>
     <h2><span class="live-dot" aria-hidden="true"></span>Proven on BSC testnet</h2>
-    <p class="sub">Live feed: every transaction anyone sends to the Zama
-    confidential-token contracts on BSC testnet is indexed automatically —
+    <p class="sub">Live feed: every transaction to or from the hackathon deployers
+    (0xb818…4ec2, 0x56c5…7b08) and anyone's transactions to the Zama
+    confidential-token contracts on BSC testnet are indexed automatically —
     new hashes appear within seconds. Only the hash and method are shown;
     amounts stay encrypted. The original proof loop (mint, shield, transfer
     37.5 decrypted exactly by the recipient, unshield) is the fallback below
@@ -1307,6 +1308,10 @@ fherminal-script.tar.gz      299,188</div>
     "0x84c5b9669b1ba109d31096c64afef1473ac4db43":1
   };
   var ADDRS=Object.keys(CONTRACTS);
+  var DEPLOYERS={
+    "0xb818de9713121014e9fcd9dbf927833b74f44ec2":1,
+    "0x56c545758fae45a698292828248269e206157b08":1
+  };
   var METHODS={
     "0x40c10f19":"mint","0x095ea7b3":"approve","0xa9059cbb":"transfer",
     "0x23b872dd":"transferFrom","0xbf376c7a":"wrap","0x8cc7104f":"unwrap",
@@ -1319,7 +1324,19 @@ fherminal-script.tar.gz      299,188</div>
     "0x047fd965":"grantAuditorView","0xbb9d6674":"revokeAuditorView",
     "0xad5b9d88":"setPolicy","0x1a498950":"grantAuditor",
     "0x286008d7":"checkSpend","0x9c94e753":"registerWrapper",
-    "0xc43db057":"registerConfidentialToken","0xac9650d8":"multicall"
+    "0xc43db057":"registerConfidentialToken","0xac9650d8":"multicall",
+    "0x4e71d92d":"claim","0xd0e30db0":"deposit","0x2e1a7d4d":"withdraw",
+    "0xa694fc3a":"stake","0x38ed1739":"swap","0xe8e33700":"addLiquidity",
+    "0xeecdf927":"anchor","0xd112e78a":"recordEvidence","0xbf084408":"submitProof",
+    "0x1aa3a008":"register","0xb60d4288":"fund","0xc4076876":"pay",
+    "0xb61d27f6":"execute","0x7d5e81e2":"propose","0x943e8216":"vote",
+    "0x6a627842":"mint","0x40d097c3":"safeMint","0x42966c68":"burn",
+    "0x8456cb59":"pause","0x3f4ba83a":"unpause","0xf2fde38b":"transferOwnership",
+    "0xc4d66de8":"initialize","0x3659cfe6":"upgradeTo","0x2f2ff15d":"grantRole",
+    "0xd547741f":"revokeRole","0x69fe0e2d":"setFee","0xe5225381":"collect",
+    "0x4641257d":"harvest","0xc5ebeaec":"borrow","0x371fd8e6":"repay",
+    "0x2f865568":"liquidate","0x1998aeef":"bid","0x701fd0f1":"reveal",
+    "0xf14fcbc8":"commit"
   };
   var RPCS=["https://bsc-testnet-rpc.publicnode.com",
     "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
@@ -1347,14 +1364,17 @@ fherminal-script.tar.gz      299,188</div>
         var out=[];arr.forEach(function(j){out[j.id]=j.error?null:j.result;});return out;});
   }
   function methodOf(tx){
-    var sel=(tx.input||"0x").slice(0,10).toLowerCase();
+    if(!tx.to)return "contract deploy";
+    if(!tx.input||tx.input==="0x")return "transfer";
+    var sel=tx.input.slice(0,10).toLowerCase();
     return METHODS[sel]||("call "+sel);
   }
   function collect(txs){
     var fresh=[];
     txs.forEach(function(tx){
-      if(!tx||!tx.hash||!tx.to)return;
-      if(!CONTRACTS[tx.to.toLowerCase()])return;
+      if(!tx||!tx.hash)return;
+      var from=(tx.from||"").toLowerCase(),to=(tx.to||"").toLowerCase();
+      if(!CONTRACTS[to]&&!DEPLOYERS[from]&&!DEPLOYERS[to])return;
       var h=tx.hash.toLowerCase();
       if(seen[h])return;seen[h]=1;
       fresh.push({hash:tx.hash,method:methodOf(tx),
@@ -1364,7 +1384,20 @@ fherminal-script.tar.gz      299,188</div>
     return fresh;
   }
   function scanLogs(url,from,to){
-    return one(url,"eth_getLogs",[{fromBlock:hex(from),toBlock:hex(to),address:ADDRS}])
+    var spans=[];
+    for(var s=from;s<=to;s+=2000)spans.push([s,Math.min(s+1999,to)]);
+    var idx=0,allLogs=[],anyOk=false;
+    function worker(){
+      if(idx>=spans.length)return Promise.resolve();
+      var sp=spans[idx++];
+      return one(url,"eth_getLogs",[{fromBlock:hex(sp[0]),toBlock:hex(sp[1]),address:ADDRS}])
+        .then(function(logs){anyOk=true;allLogs=allLogs.concat(logs||[]);},function(){})
+        .then(worker);
+    }
+    var ws=[];for(var w=0;w<Math.min(4,spans.length);w++)ws.push(worker());
+    return Promise.all(ws).then(function(){
+      if(!anyOk)throw new Error("logs failed");
+      return allLogs;})
       .then(function(logs){
         var hashes=[],dup={};
         (logs||[]).forEach(function(l){
@@ -1394,8 +1427,15 @@ fherminal-script.tar.gz      299,188</div>
     var workers=[];for(var w=0;w<Math.min(5,starts.length);w++)workers.push(worker());
     return Promise.all(workers).then(function(){return out;});
   }
-  function scan(url,from,to){
-    return scanLogs(url,from,to).catch(function(){return scanBlocks(url,from,to);});
+  function scan(url,from,to,initial){
+    var logsP=scanLogs(url,initial?Math.max(0,to-20000):from,to).then(function(r){return{ok:1,r:r};},function(){return{ok:0,r:[]};});
+    var blocksP=scanBlocks(url,from,to).then(function(r){return{ok:1,r:r};},function(){return{ok:0,r:[]};});
+    return Promise.all([logsP,blocksP]).then(function(parts){
+      if(!parts[0].ok&&!parts[1].ok)throw new Error("scan failed");
+      var merged={},out=[];
+      parts.forEach(function(p){p.r.forEach(function(r){
+        var h=r.hash.toLowerCase();if(!merged[h]){merged[h]=1;out.push(r);}});});
+      return out;});
   }
   function render(freshHashes){
     rows.sort(function(a,b){return b.block-a.block||b.idx-a.idx;});
@@ -1423,9 +1463,9 @@ fherminal-script.tar.gz      299,188</div>
     var url=RPCS[rpcIdx];
     return one(url,"eth_blockNumber",[]).then(function(bnHex){
       var bn=parseInt(bnHex,16);
-      var f=from===null?Math.max(0,bn-2400):from;
+      var f=from===null?Math.max(0,bn-1600):from;
       if(bn<f)return{bn:bn,fresh:[]};
-      return scan(url,f,bn).then(function(fresh){return{bn:bn,fresh:fresh};});
+      return scan(url,f,bn,from===null).then(function(fresh){return{bn:bn,fresh:fresh};});
     }).catch(function(){return attempt(rpcIdx+1,from,to);});
   }
   function poll(initial){
