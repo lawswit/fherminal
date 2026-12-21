@@ -86,6 +86,18 @@ header{transition:box-shadow .3s ease}
 header.scrolled{box-shadow:0 10px 30px rgba(0,0,0,.5)}
 body.tab-hidden .ascii{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+.brand-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;max-width:860px;margin:0 0 20px}
+.brand-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:18px}
+.brand-card img{display:block;max-width:100%;height:auto}
+.brand-card .mark{width:112px}
+.brand-card h3{margin-top:14px}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;max-width:860px;margin:0 0 20px}
+.swatch{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.swatch i{display:block;height:56px}
+.swatch div{padding:10px 12px;font-family:var(--mono);font-size:12.5px;line-height:1.6}
+.swatch b{display:block;font-family:var(--sans);font-size:14px}
+.asset-list{columns:2;column-gap:32px}
+@media(max-width:560px){.asset-list{columns:1}}
 </style>
 </head>
 <body>
@@ -98,6 +110,7 @@ body.tab-hidden .ascii{animation-play-state:paused}
       <a href="../#demo">Demo</a>
       <a href="#download">Download</a>
       <a href="#cli-reference">CLI Reference</a>
+      <a href="#brand-kit">Brand Kit</a>
       <a href="https://github.com/lawswit/fherminal/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
     </nav>
   </div>
@@ -126,6 +139,8 @@ body.tab-hidden .ascii{animation-play-state:paused}
   <a href="#download">Download</a>
   <a href="#faq">FAQ</a>
   <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#brand-kit">Brand Kit</a>
+  <a href="#contact">Contact</a>
 </aside>
 
 <main>
@@ -625,6 +640,47 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   Verify the SHA-256 checksum from the release page, or use the script
   release instead.</p>
 </section>
+<section id="brand-kit">
+  <h2>Brand Kit</h2>
+  <p><strong>FHErminal</strong> — a terminal-first confidential wallet. The prompt mark <code>&gt;_</code> inside a sealed terminal panel represents encrypted amounts operated from the command line. Tagline: <strong>amounts encrypted · addresses honest</strong>.</p>
+  <div class="brand-grid">
+    <div class="brand-card"><img src="brandkit/logo-main.svg" alt="FHErminal primary logo" width="640" height="160"><h3>Primary logo</h3><p>Use on dark backgrounds. Minimum width 140 px, clear space at least the prompt chevron height on every side.</p></div>
+    <div class="brand-card"><img class="mark" src="brandkit/logo-mark.svg" alt="FHErminal logo mark" width="112" height="112"><h3>Logo mark</h3><p>Compact alternative for avatars and favicons. Minimum size 24 px. Do not stretch, rotate, recolor outside the palette, or add shadows.</p></div>
+  </div>
+  <h3>Color palette</h3>
+  <div class="swatches">
+    <div class="swatch"><i style="background:#050807"></i><div><b>Void</b>#050807<br>Page background</div></div>
+    <div class="swatch"><i style="background:#0B120E"></i><div><b>Panel</b>#0B120E<br>Cards and panels</div></div>
+    <div class="swatch"><i style="background:#1E3A2A"></i><div><b>Border</b>#1E3A2A<br>Dividers, outlines</div></div>
+    <div class="swatch"><i style="background:#35F28A"></i><div><b>Phosphor</b>#35F28A<br>Primary action, live</div></div>
+    <div class="swatch"><i style="background:#F5B544"></i><div><b>Amber</b>#F5B544<br>Guard, caution, BNB</div></div>
+    <div class="swatch"><i style="background:#E84FD8"></i><div><b>Magenta</b>#E84FD8<br>Sealed state only</div></div>
+    <div class="swatch"><i style="background:#E8FFF1"></i><div><b>Mist</b>#E8FFF1<br>Primary text</div></div>
+    <div class="swatch"><i style="background:#9DB8A8"></i><div><b>Sage</b>#9DB8A8<br>Secondary text</div></div>
+  </div>
+  <p>One phosphor primary action per view. Amber means guard or caution, magenta is reserved for sealed state, and status is never communicated by color alone.</p>
+  <h3>Typography</h3>
+  <ul>
+    <li><strong>Display and UI:</strong> Inter, system-ui, sans-serif — bold headings with tight tracking, body at 1.6 line height.</li>
+    <li><strong>Terminal and code:</strong> <code>ui-monospace, SFMono-Regular, Menlo, Consolas, monospace</code> — commands, hashes, amounts, and uppercase labels with letter spacing.</li>
+    <li><strong>Icons:</strong> outline style, 2 px stroke, rounded caps, geometric terminal metaphors (prompt, seal, shield, key, ledger).</li>
+  </ul>
+  <h3>Download assets</h3>
+  <ul class="asset-list">
+    <li><a href="brandkit/logo-main.svg" download>logo-main.svg</a> · <a href="brandkit/logo-main.png" download>logo-main.png</a></li>
+    <li><a href="brandkit/logo-mark.svg" download>logo-mark.svg</a> · <a href="brandkit/logo-mark.png" download>logo-mark.png</a></li>
+    <li><a href="brandkit/logo-mono.svg" download>logo-mono.svg</a></li>
+    <li><a href="brandkit/favicon.svg" download>favicon.svg</a> · <a href="brandkit/favicon.ico" download>favicon.ico</a> · <a href="brandkit/favicon.png" download>favicon.png</a></li>
+    <li><a href="brandkit/apple-touch-icon.png" download>apple-touch-icon.png</a></li>
+    <li><a href="brandkit/color-palette.svg" download>color-palette.svg</a></li>
+    <li><a href="brandkit/illustration-terminal.svg" download>illustration-terminal.svg</a></li>
+    <li><a href="brandkit/ui-components.svg" download>ui-components.svg</a></li>
+    <li><a href="brandkit/tokens.css" download>tokens.css</a> · <a href="brandkit/tokens.json" download>tokens.json</a></li>
+  </ul>
+  <p>Full guidelines, usage examples, and voice: <a href="https://github.com/lawswit/fherminal/blob/main/docs/BRANDKIT.md" target="_blank" rel="noopener noreferrer">docs/BRANDKIT.md on GitHub</a>.</p>
+  <div class="callout green"><p><strong>Contact Private – Submit via Security and Quality</strong><br>GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information.</p></div>
+</section>
+<section id="contact"><h2>Contact</h2><p><strong>Contact Private – Submit via Security and Quality</strong></p><p>GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information.</p></section>
 </main>
 </div>
 
@@ -668,5 +724,5 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   });
 })();
 </script>
-<section id="contact"><h2>Contact</h2><p><strong>Contact Private – Submit via Security and Quality</strong></p><p>GitHub is the public publication channel for Security and Quality information and documentation. Do not publish personal or secret contact information.</p></section></body>
+</body>
 </html>
