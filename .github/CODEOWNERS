@@ -1,0 +1,8 @@
+# Only the repository owner merges into main; these paths always need
+# owner review before a pull request can land.
+* @lawswit
+/src/ @lawswit
+/contracts/ @lawswit
+/scripts/ @lawswit
+/.github/ @lawswit
+SECURITY.md @lawswit

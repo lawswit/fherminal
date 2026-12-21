@@ -2,7 +2,7 @@
 
 ![FHErminal](docs/img/social-preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-72%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen)](test/)
 [![BSC testnet](https://img.shields.io/badge/BSC%20testnet-live%20proof-f5c542)](evidence/proof-loop.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -101,7 +101,7 @@ Requires Node.js >= 22.
 
 ```bash
 npm install
-npm test          # 72 tests, deterministic, no network
+npm test          # 77 tests, deterministic, no network
 npm run demo      # scripted local-simulation demo
 node src/cli.js   # full-screen TUI in a terminal
 ```
@@ -210,17 +210,17 @@ cap and daily budget on-chain: overspend or an exhausted budget transfers
 exactly 0, with no revert leaking the verdict. Evidence:
 [`evidence/fhe-guard-v2.md`](evidence/fhe-guard-v2.md).
 
-## Download v0.2.5
+## Download v0.2.6
 
 | File | Bytes | sha256 |
 | --- | ---: | --- |
-| FHErminal.exe | 103,694,848 | `8555fac8eb7422e96a88026b2ccbe9119b24bb9273ea27e09cb7748f1e14864b` |
-| FHErminal-small.exe | 27,098,624 | `9c3c57f85f4f921016e4d872aceb17bb4ce65807a1f5ca53349450ce49741350` |
-| fherminal-script.zip | 304,269 | `6d1555378fe7e254404f8a08562c78fa98afbb2517930b83af254bac5970fb6d` |
-| fherminal-script.tar.gz | 302,696 | `43fd42c22fc72fe3d9aaa2645d5b6a940ac188d36f364fd57dcf126b04b8d649` |
-| fherminal.torrent | 10,663 | `6a2a95e0b69b250740f3013eb775325522d3c4dbc241ed4aca2f53063f13ae3a` |
+| FHErminal.exe | 103,704,064 | `615e133793c81d2d082f4073799abb64809c6512efbcb2e6d623d85adec8beb1` |
+| FHErminal-small.exe | 27,100,672 | `ffd2f1b040723bb97fca7d7945815f94960765a190bc643de03ec4d67407a590` |
+| fherminal-script.zip | 306,514 | `632c0494159ccad6d08ff8a45e56b274d6ced8b2e699b8e7bc01b185ca91b3d6` |
+| fherminal-script.tar.gz | 304,939 | `da2cea89813da5a56c404e891f8c677acbe79c4f951a488db8e094d8802e0a94` |
+| fherminal.torrent | 10,663 | `1411a10a25adc508927b387887362b477cda63ed35472e052079d5eb0b677449` |
 
-Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.5 ·
+Release: https://github.com/lawswit/fherminal/releases/tag/v0.2.6 ·
 Torrent magnet and webseed: [TORRENT.md](TORRENT.md). macOS binary is
 coming soon; the script release runs on macOS with Node.js >= 22.
 
@@ -243,11 +243,11 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] TUI mouse support, arrow-key focus blocks, forgot passphrase, export wallet
 - [x] Contracts verified on Sourcify (exact match)
 - [x] CLI wallet parity with the TUI (create, restore, forgot, export)
-- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,098,624 bytes
-  UPX-packed, alongside the standard 103,694,848-byte build in v0.2.5)
-- [x] Torrent download with magnet link and webseed (v0.2.5)
+- [x] Smaller Windows `.exe` (`FHErminal-small.exe`, 27,100,672 bytes
+  UPX-packed, alongside the standard 103,704,064-byte build in v0.2.6)
+- [x] Torrent download with magnet link and webseed (v0.2.6)
 - [x] Live Zama mode in the TUI (BSC testnet balances, faucet, shield/send/unshield)
-- [x] Agent chat complete in v0.2.5: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
+- [x] Agent chat complete in v0.2.6: balance, mint/faucet, seal/wrap, send, unseal/unwrap, guard cap/budget/operator/agent/spend/remaining/auditor, leak-check, ledger/history, address book, live/simulation, policy, help — full clickable tx hash for every live action, no fake hash in simulation
 - [x] In-TUI help panel, clickable tx hashes to testnet.bscscan.com
 - [x] Persistent simulation state, address book, copy address, QR export
 - [x] Auto-lock, balance refresh, multi-wallet switcher, ledger search (trail updates immediately on receipt, mint included; balances use thousands separators)
@@ -259,6 +259,7 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [x] Brand kit in `docs/brandkit/` and `docs/BRANDKIT.md`; Contact Private links to GitHub Security
 - [x] Web live-wallet e2e verified (connect chain 97, mint, shield, decrypt, unshield, finalize) — `evidence/web-live-wallet-e2e.md`
 - [x] Tx hash click fix (OSC8 wrap/trunc, chat/ledger/receipt clickable)
+- [x] Auto-update (v0.2.6): press `z` in navigate to check GitHub releases; a newer build downloads automatically with a percentage, SHA-256 is verified against the digest GitHub publishes, then FHErminal restarts into the new version. No checksum match = nothing installs
 
 ### Planned
 
@@ -268,6 +269,14 @@ coming soon; the script release runs on macOS with Node.js >= 22.
 - [ ] Hardware wallet support
 - [ ] Mobile companion
 - [ ] Demo video and public submission thread
+- [ ] Chrome extension wallet: browser-extension companion with the same
+  dual public/confidential balances, guard caps, leak-check, and auditor
+  selective disclosure; keys stay in the extension vault, dApps request
+  confidential sends through a provider API
+- [ ] Web wallet: full browser wallet (beyond today's live demo mode) with
+  vault create/restore, shield/send/unshield, guard + allowlist management,
+  auditor grants, and agent commands — same honest privacy boundary:
+  amounts encrypted, addresses public
 
 ## Known limits
 
@@ -286,6 +295,15 @@ coming soon; the script release runs on macOS with Node.js >= 22.
   machine (v0.2.2, 2026-12-21: mint, wrap, confidential send, agent chat,
   and live balances all passed; see `evidence/windows-live-v0.2.2.md`).
   The script distribution needs Node >= 22 on every platform.
+
+## Contributing
+
+Anyone may fork this repository, commit to their own fork or branch, and
+open a pull request. Only the repository owner merges (pulls) changes into
+`main`: branch protection requires a pull request, owner/CODEOWNERS review,
+and green CI before merge; direct pushes and force pushes to `main` are
+blocked. Full rules, security review, and code style: see
+[CONTRIBUTING.md](CONTRIBUTING.md) and [`.github/CODEOWNERS`](.github/CODEOWNERS).
 
 ## Security
 

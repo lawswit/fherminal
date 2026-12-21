@@ -486,6 +486,20 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
       <p>No. Auditor access is view-only selective disclosure: balances and
       history, never spending. Mirroring grants into the on-chain Zama ACL is
       still NOT VERIFIED and labeled as such.</p></details>
+    <details><summary>auto-update</summary>
+      <p>Press <b>z</b> in navigate to check GitHub for a newer release. A newer
+      build downloads automatically with a percentage shown, its SHA-256 is
+      verified against the digest GitHub publishes, and FHErminal restarts
+      into the new version. No checksum match = nothing installs.</p></details>
+    <details><summary>roadmap-extension-web-wallet</summary>
+      <p>Planned: a Chrome extension wallet (dual balances, guard caps,
+      leak-check, auditor disclosure, dApp provider API) and a full web
+      wallet beyond today's live demo mode. Amounts encrypted, addresses
+      honest — the same privacy boundary everywhere.</p></details>
+    <details><summary>contributing</summary>
+      <p>Anyone may fork, commit, and open a pull request. Only the repository
+      owner merges into main: branch protection requires owner/CODEOWNERS
+      review and green CI. See CONTRIBUTING.md in the repo.</p></details>
     <details><summary>requirements</summary>
       <p>Node.js ≥ 22 and the ~276 KiB script release, or the standalone
       Windows binary. Live Zama mode in the packaged Windows exe is
@@ -630,16 +644,16 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
         <button class="dot min" data-act="min" type="button" aria-label="Minimize download window" title="Minimize"></button>
         <button class="dot max" data-act="max" type="button" aria-label="Maximize download window" title="Maximize"></button>
       </span>
-      <span class="win-title"><b>fherminal get</b> — release v0.2.5</span>
+      <span class="win-title"><b>fherminal get</b> — release v0.2.6</span>
       <span>[ESC]</span>
     </div>
     <div class="pop-body">
 
-    <p class="eyebrow">fherminal get <span class="arg">--release v0.2.5</span></p>
+    <p class="eyebrow">fherminal get <span class="arg">--release v0.2.6</span></p>
     <h2>Install from your terminal</h2>
     <p class="sub">Pick your platform. The script release is one bundled file
     (~293 KiB, Node.js ≥ 22, no build step); the Windows binaries need no
-    Node at all for the TUI and demo; the torrent mirrors the same v0.2.5
+    Node at all for the TUI and demo; the torrent mirrors the same v0.2.6
     assets with a GitHub webseed.</p>
     <div class="tabs" role="tablist" aria-label="Download platform">
       <button role="tab" aria-selected="true" data-tab="linux" type="button">Linux</button>
@@ -656,11 +670,11 @@ body.wm-open::after{content:"";position:fixed;inset:0;background:rgba(2,4,2,.45)
           requires Node.js ≥ 22 · live Zama after one npm install<br>
           standalone <b>fherminal-linux</b> binary · ~131 MB<br>
           sha256 5095a3c8…33f80 <button class="copy" type="button" data-copy="5095a3c848d15e0c869bcc693d5b142263a3c012fba78b558ed8131c42833f80">copy</button><br>
-          if the Linux binary is not listed on the v0.2.5 release page, use the
+          if the Linux binary is not listed on the v0.2.6 release page, use the
           script release above — it is the recommended Linux download</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/fherminal-script.tar.gz" target="_blank" rel="noopener noreferrer">download script .tar.gz</a>
-            <a class="btn" href="https://github.com/lawswit/fherminal/releases/tag/v0.2.5" target="_blank" rel="noopener noreferrer">v0.2.5 release page</a>
+            <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/fherminal-script.tar.gz" target="_blank" rel="noopener noreferrer">download script .tar.gz</a>
+            <a class="btn" href="https://github.com/lawswit/fherminal/releases/tag/v0.2.6" target="_blank" rel="noopener noreferrer">v0.2.6 release page</a>
           </div>
         </div>
         <div class="cmdline"><span class="dim"># extract and run</span>
@@ -678,7 +692,7 @@ $ node fherminal.mjs demo   <span class="g"># simulation</span></div>
           <b>fherminal-script.tar.gz</b> · 299,188 bytes<br>
           sha256 9264c025…a5ff1f56 <button class="copy" type="button" data-copy="9264c025c3de8dd73dca3d3ad18be4155945b9f83cf4a9b61e78b672a5ff1f56">copy</button><br>
           live Zama after one npm install</p>
-          <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/fherminal-script.tar.gz" target="_blank" rel="noopener noreferrer">download script .tar.gz</a>
+          <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/fherminal-script.tar.gz" target="_blank" rel="noopener noreferrer">download script .tar.gz</a>
         </div>
         <div class="cmdline"><span class="dim"># macOS today: script release, Node ≥ 22</span>
 $ tar xzf fherminal-script.tar.gz
@@ -700,9 +714,9 @@ $ node fherminal.mjs demo   <span class="g"># simulation</span></div>
           no Node needed for TUI + simulation with either .exe<br>
           live Zama mode runs from the script release</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/FHErminal.exe" target="_blank" rel="noopener noreferrer">download FHErminal.exe</a>
-            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/FHErminal-small.exe" target="_blank" rel="noopener noreferrer">download small .exe</a>
-            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/fherminal-script.zip" target="_blank" rel="noopener noreferrer">download script .zip</a>
+            <a class="btn primary" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/FHErminal.exe" target="_blank" rel="noopener noreferrer">download FHErminal.exe</a>
+            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/FHErminal-small.exe" target="_blank" rel="noopener noreferrer">download small .exe</a>
+            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/fherminal-script.zip" target="_blank" rel="noopener noreferrer">download script .zip</a>
           </div>
         </div>
         <div class="cmdline"><span class="dim">:: double-click, or from a terminal</span>
@@ -717,18 +731,18 @@ antivirus heuristics more readily than the standard .exe</span></div>
       <div class="dl-grid">
         <div>
           <h3>Torrent 🧲</h3>
-          <p class="meta"><b>fherminal.torrent</b> · v0.2.5 bundle<br>
+          <p class="meta"><b>fherminal.torrent</b> · v0.2.6 bundle<br>
           sha256 c24163ae…efd9 <button class="copy" type="button" data-copy="c24163aeaef1d834a273c8881f6c2662a66762cc724a1d619a4a42d94910efd9">copy</button><br>
-          info hash 547e54cd94c7cfacc692dc6530c7dc58fe096dea<br>
-          webseed: the official GitHub v0.2.5 release assets<br>
+          info hash 05465dbf82fa5f00585efc41741982ca5b22c983<br>
+          webseed: the official GitHub v0.2.6 release assets<br>
           verify the sha256 of each file after downloading</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="btn primary" type="button" data-copy="magnet:?xt=urn:btih:547e54cd94c7cfacc692dc6530c7dc58fe096dea&amp;dn=v0.2.5&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F">copy magnet link</button>
-            <a class="btn" href="magnet:?xt=urn:btih:547e54cd94c7cfacc692dc6530c7dc58fe096dea&amp;dn=v0.2.5&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F" target="_blank" rel="noopener noreferrer">open magnet link</a>
-            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.5/fherminal.torrent" target="_blank" rel="noopener noreferrer">download .torrent</a>
+            <button class="btn primary" type="button" data-copy="magnet:?xt=urn:btih:05465dbf82fa5f00585efc41741982ca5b22c983&amp;dn=v0.2.6&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F">copy magnet link</button>
+            <a class="btn" href="magnet:?xt=urn:btih:05465dbf82fa5f00585efc41741982ca5b22c983&amp;dn=v0.2.6&amp;tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&amp;tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&amp;tr=udp%3A%2F%2Fexodus.desync.com%3A6969%2Fannounce&amp;tr=udp%3A%2F%2Ftracker.dler.org%3A6969%2Fannounce&amp;ws=https%3A%2F%2Fgithub.com%2Flawswit%2Ffherminal%2Freleases%2Fdownload%2F" target="_blank" rel="noopener noreferrer">open magnet link</a>
+            <a class="btn" href="https://github.com/lawswit/fherminal/releases/download/v0.2.6/fherminal.torrent" target="_blank" rel="noopener noreferrer">download .torrent</a>
           </div>
         </div>
-        <div class="cmdline"><span class="dim"># v0.2.5 bundle contents · 131,918,382 bytes</span>
+        <div class="cmdline"><span class="dim"># v0.2.6 bundle contents · 131,918,382 bytes</span>
 FHErminal.exe            103,675,392
 FHErminal-small.exe       26 MB
 fherminal-script.zip         300,819
@@ -744,7 +758,7 @@ fherminal-script.tar.gz      299,188</div>
     </div>
 <p class="note">Testnet only for now. Never put a mainnet key in
     <span style="font-family:var(--mono)">.env.local</span>. All assets and
-    checksums on the <a href="https://github.com/lawswit/fherminal/releases/tag/v0.2.5" target="_blank" rel="noopener noreferrer">v0.2.5 release page</a>;
+    checksums on the <a href="https://github.com/lawswit/fherminal/releases/tag/v0.2.6" target="_blank" rel="noopener noreferrer">v0.2.6 release page</a>;
     full install and CLI reference in the <a href="../docs/">documentation</a>.</p>
     </div>
   </div>

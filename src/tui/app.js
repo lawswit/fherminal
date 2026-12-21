@@ -18,7 +18,8 @@ import {
 import { listWallets, saveWallet, unlockWallet, walletPath } from './keystore.js';
 import { loadState, saveState, snapshotSim, restoreSim } from './state.js';
 import { qrAscii } from './qr.js';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
+import { CURRENT_VERSION, checkLatest, pickAsset, downloadVerified, restartCommand } from '../core/update.js';
 import {
   C, renderCreateWallet, renderModePicker, renderPassword, renderForgot, renderSeedBackup, renderUnsealAnim,
   renderMain, formatMoney, paletteLines, paletteCols, txLink, addrLink, linkifyTx, PALETTE_GROUPS, reviewLines, PALETTE_FLAT, trunc, pad, wrapText, fieldLine, fitFrame, stripAnsi, visLen, LOGO_MINI,
@@ -435,6 +436,12 @@ export async function runTui({ adapterName = 'local' } = {}) {
         paint(C.amber, 'AGENT COMMANDS (a)'),
         AGENT_EXAMPLES.join('  ·  '),
         'Deterministic parser, same seal check + Enter confirmation.',
+        '',
+        paint(C.amber, 'AUTO-UPDATE (z)'),
+        `Press z in navigate to check GitHub for a newer release (you run v${CURRENT_VERSION}).`,
+        'A newer build downloads automatically with a percentage, its SHA-256',
+        'is verified against the digest GitHub publishes, then FHErminal',
+        'restarts into the new version. No checksum match = nothing installs.',
         '',
         paint(C.amber, 'FORGOT PASSPHRASE'),
         'It cannot be reset. Restore the vault from your 12-word seed phrase',
@@ -1207,6 +1214,59 @@ export async function runTui({ adapterName = 'local' } = {}) {
     draw();
   }
 
+  let updating = false;
+  async function runUpdate() {
+    if (updating) return draw();
+    updating = true;
+    s.deck = 'info';
+    s.info = [paint(C.bold, 'AUTO-UPDATE'), '', `current version  v${CURRENT_VERSION}`, 'checking GitHub for the latest release…'];
+    s.progress = 0; s.progressLabel = 'Checking for update'; draw();
+    try {
+      const { release, tag, newer } = await checkLatest();
+      if (!newer) {
+        s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.green, `You are on the latest version (v${CURRENT_VERSION}).`),
+          `latest release   ${tag}`, '', paint(C.dim, 'Press z again any time to re-check.')];
+        s.progress = 100; s.progressLabel = 'Up to date'; draw(); return;
+      }
+      const asset = pickAsset(release);
+      if (!asset) throw new Error(`release ${tag} has no asset for this platform`);
+      s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.amber, `New version ${tag} found — downloading ${asset.name}…`),
+        'SHA-256 will be verified before anything installs.'];
+      draw();
+      const { file, sha256 } = await downloadVerified(asset, {
+        onProgress: (pct) => {
+          s.progress = pct; s.progressLabel = `Downloading ${tag} ${pct}%`;
+          s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.amber, `Downloading ${tag} — ${pct}%`),
+            asset.name, paint(C.dim, 'SHA-256 verified before install; do not close FHErminal.')];
+          draw();
+        },
+      });
+      s.progress = 100; s.progressLabel = `Downloaded ${tag} 100%`;
+      s.info = [paint(C.bold, 'AUTO-UPDATE'), '',
+        paint(C.green, `${tag} downloaded and SHA-256 verified.`),
+        `sha256  ${sha256.slice(0, 16)}…${sha256.slice(-8)}`, '',
+        paint(C.amber, 'Restart FHErminal to see the new FHErminal you just downloaded.'),
+        paint(C.dim, 'Restarting automatically…')];
+      draw();
+      if (process.env.FHERMINAL_NO_RESTART === '1') return;
+      const rc = restartCommand(file);
+      if (rc.extractTo) {
+        const { mkdirSync } = await import('node:fs');
+        mkdirSync(rc.extractTo, { recursive: true });
+        execFileSync('tar', ['-x', '-f', file, '-C', rc.extractTo]);
+      }
+      setTimeout(() => {
+        quit();
+        try { spawn(rc.cmd, rc.args, { detached: true, stdio: 'inherit' }).unref(); } catch { /* downloaded file stays for manual restart */ }
+      }, 1500).unref?.();
+    } catch (e) {
+      s.info = [paint(C.bold, 'AUTO-UPDATE'), '', paint(C.red, 'Update failed — nothing was installed.'),
+        ...wrapText(String(e.message || e), 60), '',
+        paint(C.dim, 'Check your connection and press z to retry.')];
+      s.progress = 100; s.progressLabel = 'Update failed'; draw();
+    } finally { updating = false; }
+  }
+
   async function onKey(key) {
     s.lastActivityAt = Date.now();
     if (key === '\x03') return quit(); // Ctrl+C in raw mode, any screen
@@ -1455,6 +1515,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else if (key === ':') s.deck = 'palette';
       else if (key === 'q') { s.prevDeck = 'info'; s.deck = 'exit'; s.btnFocus = 1; }
       else if (key === 'l') return startForm('lock');
+      else if (key === 'z' || key === 'Z') return runUpdate();
       return draw();
     }
     if (s.deck === 'wallets') {
@@ -1471,6 +1532,7 @@ export async function runTui({ adapterName = 'local' } = {}) {
       else s.filterText = editText(s.filterText, key, 40);
       return draw();
     }
+    if (key === 'z' || key === 'Z') return runUpdate();
     if (key === 'R') { s.progressLabel = 'Refreshing'; draw(); return refresh().then(() => { s.progressLabel = 'Ready'; fetchGas(); draw(); }); }
     if (key === '/') { s.filterText = s.ledgerFilter || ''; return draw(); }
     if (key === 'q') { s.prevDeck = 'balances'; s.deck = 'exit'; s.btnFocus = 1; return draw(); }

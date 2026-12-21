@@ -479,6 +479,7 @@ export function renderMain(s, width = 120, height = 36) {
     paint(C.green, 'b') + ' balances   ' + paint(C.green, 'u') + ' system',
     paint(C.green, 'l') + ' seal vault ' + paint(C.green, 'q') + ' exit',
     paint(C.green, '?') + ' help       ' + paint(C.green, 'a') + ' agent',
+    paint(C.green, 'z') + ' check update',
   ] : [
     paint(C.bold + C.green, 'FHErminal'),
     paint(C.gray, trunc(s.name || 'vault', railW)),
@@ -489,7 +490,7 @@ export function renderMain(s, width = 120, height = 36) {
     pad(`○ OPEN    ${money(b.public)}`, railW),
     '',
     paint(C.green, ':') + ' deck · ' + paint(C.green, 'q') + ' quit',
-    paint(C.green, 'l') + ' seal · ' + paint(C.green, 'b') + ' balances',
+    paint(C.green, 'l') + ' seal · ' + paint(C.green, 'b') + ' balances · ' + paint(C.green, 'z') + ' update',
   ];
   const trail = [paint(C.amber, 'ledger trail'), paint(C.dim, '↑↓ · Enter to review')];
   if (!s.activity?.length) trail.push(paint(C.dim, '(trail is empty)'));

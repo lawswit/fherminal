@@ -639,6 +639,22 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   Verify the SHA-256 checksum from the release page, or use the script
   release instead.</p>
 </section>
+<section id="roadmap-contributing">
+<h2>Roadmap &amp; Contributing</h2>
+<p><b>Auto-update (v0.2.6):</b> press <code>z</code> in navigate to check GitHub
+releases. A newer build downloads automatically with a percentage, SHA-256 is
+verified against the digest GitHub publishes, then FHErminal restarts into the
+new version. No checksum match = nothing installs.</p>
+<p><b>Planned:</b> a Chrome extension wallet (dual public/confidential balances,
+guard caps, leak-check, auditor selective disclosure, dApp provider API) and a
+full web wallet beyond today's live demo mode (vault, shield/send/unshield,
+guard + allowlist, auditor grants, agent commands).</p>
+<p><b>Contributing:</b> anyone may fork, commit, and open a pull request. Only
+the repository owner merges (pulls) into <code>main</code> — branch protection
+requires a pull request, owner/CODEOWNERS review, and green CI; direct and
+force pushes to <code>main</code> are blocked. See
+<a href="https://github.com/lawswit/fherminal/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">CONTRIBUTING.md</a>.</p>
+</section>
 <section id="brand-kit">
   <h2>Brand Kit</h2>
   <p><strong>FHErminal</strong> — a terminal-first confidential wallet. The prompt mark <code>&gt;_</code> inside a sealed terminal panel represents encrypted amounts operated from the command line. Tagline: <strong>amounts encrypted · addresses honest</strong>.</p>
