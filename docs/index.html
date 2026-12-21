@@ -218,7 +218,7 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
     <li>Confirm the backup to enter the main screen.</li>
   </ol>
   <figure class="shot">
-    <img src="img/01-welcome.png" alt="FHErminal TUI welcome screen: ASCII logo and Create your vault menu with vault path, vault name, seed phrase, and Forge vault rows" loading="lazy" width="1264" height="602">
+    <img src="img/01-welcome.png" alt="FHErminal TUI welcome screen: ASCII logo and Create your vault menu with vault path, vault name, seed phrase, and Forge vault rows" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 1.</b> Run <code>node fherminal.mjs</code>. Arrow keys move, Enter selects or edits. Pick the vault path (forge a new vault or restore from a seed), name the vault, then choose <strong>Forge vault</strong>.</figcaption>
   </figure>
   <h3>Restore a vault</h3>
@@ -227,11 +227,11 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
   instead of silently opening a different, empty vault. Then set a fresh
   password for this device.</p>
   <figure class="shot">
-    <img src="img/02-password.png" alt="FHErminal TUI passphrase screen with masked input and Seal vault and Back buttons" loading="lazy" width="1264" height="602">
+    <img src="img/02-password.png" alt="FHErminal TUI passphrase screen with masked input and Seal vault and Back buttons" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 2.</b> Set a passphrase (at least 8 characters) and confirm it. Input is masked; the passphrase encrypts the keystore and is never stored.</figcaption>
   </figure>
   <figure class="shot">
-    <img src="img/03-seed-backup.png" alt="FHErminal TUI seed backup screen showing twelve numbered example words and a warning to write the seed down" loading="lazy" width="1264" height="602">
+    <img src="img/03-seed-backup.png" alt="FHErminal TUI seed backup screen showing twelve numbered example words and a warning to write the seed down" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 3.</b> Write the seed phrase down offline — it is shown once and never stored in plaintext. Press Enter only when the backup is done. <em>EXAMPLE ONLY — dummy public BIP39 test vector (abandon … about), no funds, never use it for a real wallet. FHErminal never displays a private key anywhere; there is no private-key export feature. Seed export asks for your passphrase first.</em></figcaption>
   </figure>
   <h3>Unlock and lock</h3>
@@ -254,17 +254,17 @@ node fherminal.mjs dashboard --adapter zama</code></pre>
   whether the spend guard is armed. On narrow terminals the layout collapses
   to a single readable column.</p>
   <figure class="shot">
-    <img src="img/04-main.png" alt="FHErminal TUI main screen: cipher deck with confidential and public balances, vault rail, and ledger trail" loading="lazy" width="1264" height="602">
+    <img src="img/04-main.png" alt="FHErminal TUI main screen: cipher deck with confidential and public balances, vault rail, and ledger trail" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 4.</b> The cipher deck: sealed (confidential) and open (public) balances side by side, guard status in the header, and the ledger trail on the right. Screenshot uses the labeled local simulation.</figcaption>
   </figure>
-  <p>Agent chat (press <code>a</code>) covers every wallet feature: <code>balance</code>, <code>mint 100</code>, <code>shield 100</code>, <code>send alice 50</code>, <code>unseal 200</code>, <code>guard cap 250</code>, <code>guard budget 70</code>, <code>guard operator 1</code>, <code>guard agent 0x…</code>, <code>guard spend 0x… 50</code>, <code>guard remaining</code>, <code>guard auditor 0x…</code>, <code>leak-check 137.5</code>, <code>auditor grant/view/revoke/status 0x…</code>, <code>ledger</code>, <code>book add alice 0x…</code>, <code>policy</code>, <code>live</code>, <code>simulation</code>, <code>help</code>. Every live action returns its full tx hash, clickable to BscScan, in the receipt and chat; simulation carries no fake hash. GuardV2 enforces encrypted cap + daily budget on-chain, overspend transfers exactly 0.</p>
+  <p>Agent chat (press <code>a</code>) covers every wallet feature: <code>balance</code>, <code>mint 100</code>, <code>shield 100</code>, <code>send alice 50</code>, <code>unseal 200</code>, <code>guard cap 250</code>, <code>guard budget 70</code>, <code>guard operator 1</code>, <code>guard agent 0x…</code>, <code>guard spend 0x… 50</code>, <code>guard remaining</code>, <code>guard auditor 0x…</code>, <code>leak-check 137.5</code>, <code>auditor grant/view/revoke/status 0x…</code>, <code>ledger</code>, <code>book add alice 0x…</code>, <code>policy</code>, <code>live</code>, <code>simulation</code>, <code>help</code>. Every live action returns its full tx hash, clickable to BscScan, in the receipt and chat; simulation carries no fake hash. GuardV4 enforces encrypted cap, daily budget, recipient allowlist, agent expiry, and auditor revoke on-chain; overspend or non-allowlisted spend transfers exactly 0.</p>
   <p>Press <code>a</code> for agent chat: type <code>ledger</code> (or <code>history</code> / <code>trail</code>), optionally with a search word such as <code>ledger wrap</code>, to list ledger entries; Esc back, then arrow keys and Enter in the ledger trail open detail and the tx hash. Balances are shown with thousands separators.</p>
     <p>Press <code>:</code> to open the command deck. Actions are grouped as
   <strong>SEALED</strong> (wrap, confidential send, auditor), <strong>OPEN</strong>
   (unwrap, address book), and <strong>SYSTEM</strong> (spend guard, settings,
   lock). Arrow keys move, Enter confirms, Esc goes back.</p>
   <figure class="shot">
-    <img src="img/05-palette.png" alt="FHErminal TUI command deck with SEALED, OPEN, and SYSTEM action groups" loading="lazy" width="1264" height="602">
+    <img src="img/05-palette.png" alt="FHErminal TUI command deck with SEALED, OPEN, and SYSTEM action groups" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 5.</b> Press <code>:</code> to open the command deck. Actions are grouped <strong>SEALED</strong>, <strong>OPEN</strong>, and <strong>SYSTEM</strong>; arrow keys move, Enter runs, Esc closes.</figcaption>
   </figure>
   <p>From the CLI, the same view is one command:</p>
@@ -287,7 +287,7 @@ node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre
   same amount you just wrapped, minutes later, is a strong correlation even
   though both amounts are encrypted.</p>
   <figure class="shot">
-    <img src="img/06-seal.png" alt="FHErminal TUI seal check review screen for wrapping 1000 cUSDT before confirmation" loading="lazy" width="1264" height="602">
+    <img src="img/06-seal.png" alt="FHErminal TUI seal check review screen for wrapping 1000 cUSDT before confirmation" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 6.</b> Seal funds: enter an amount, review the seal check, then press Enter to execute. The wrap event is public; the sealed amount is ciphertext.</figcaption>
   </figure>
   <p>Amounts are plain decimals with at most 6 decimal places, matching the
@@ -334,7 +334,7 @@ node fherminal.mjs dashboard --adapter zama  # live BSC testnet read</code></pre
 node fherminal.mjs send 0xRecipient… 900
 # REJECTED by policy guard: 900 exceeds per-tx cap 250</code></pre>
   <figure class="shot">
-    <img src="img/07-send-rejected.png" alt="FHErminal TUI review screen rejecting a 900 cUSDT send above the 250 per-transaction cap, with leak-check score" loading="lazy" width="1264" height="602">
+    <img src="img/07-send-rejected.png" alt="FHErminal TUI review screen rejecting a 900 cUSDT send above the 250 per-transaction cap, with leak-check score" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 7.</b> Every send is reviewed before broadcast. Here 900 exceeds the 250 per-transaction cap, so the guard rejects it and nothing is sent; the leak-check score is shown on the same screen.</figcaption>
   </figure>
   <p>The same policy is mirrored on chain by the
@@ -358,7 +358,7 @@ node fherminal.mjs send 0xRecipient… 900
   <pre><code>node fherminal.mjs leak-check 1000 --wrap-amount 1000 --minutes-since-wrap 5
 # leak score HIGH 85/100 — vary the amount and wait before sending</code></pre>
   <figure class="shot">
-    <img src="img/08-leak-check.png" alt="FHErminal TUI leak-check result scoring HIGH 60 of 100 with metadata warnings" loading="lazy" width="1264" height="602">
+    <img src="img/08-leak-check.png" alt="FHErminal TUI leak-check result scoring HIGH 60 of 100 with metadata warnings" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 8.</b> Leak-check explains its score in plain language: sending exactly the amount you just wrapped lets an observer correlate the two public events, even though both amounts stay encrypted.</figcaption>
   </figure>
   <p>Flags: <code>--wrap-amount &lt;n&gt;</code>,
@@ -382,7 +382,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     <li>Sends above the audit threshold require disclosure to the granted auditor.</li>
   </ul>
   <figure class="shot">
-    <img src="img/09-auditor.png" alt="FHErminal TUI auditor view showing authorized view-only access, sealed balance, and canSpend false" loading="lazy" width="1264" height="602">
+    <img src="img/09-auditor.png" alt="FHErminal TUI auditor view showing authorized view-only access, sealed balance, and canSpend false" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 9.</b> A granted auditor sees the sealed balance and history with <code>canSpend false</code> — selective disclosure with no path to move funds.</figcaption>
   </figure>
   <div class="callout">
@@ -452,14 +452,14 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   endpoint; remember that a public RPC sees your IP — the leak-check counts
   that exposure, and a private RPC removes it.</p>
   <figure class="shot">
-    <img src="img/10-settings.png" alt="FHErminal TUI settings screen showing the BSC testnet RPC URL field" loading="lazy" width="1264" height="602">
+    <img src="img/10-settings.png" alt="FHErminal TUI settings screen showing the BSC testnet RPC URL field" loading="lazy" width="1232" height="832">
     <figcaption><b>Step 10.</b> Settings shows the active RPC endpoint for BSC testnet (chain 97). A public RPC sees your IP; the leak-check counts that exposure.</figcaption>
   </figure>
-  <figure class="shot"><img src="img/11-main-live.png" alt="FHErminal main LIVE screen, burn wallet balances and ledger trail" loading="lazy" width="1186" height="776"><figcaption><b>Live main.</b> Real BSC testnet burn wallet 0x56c545758fAE45A698292828248269E206157b08, public $10,000,908.00 after minting 10,000,000 testnet USDCMock (10 x 1,000,000; the mock caps one mint at 1,000,000), confidential $55.50, ledger trail with the mint entries. First mint tx 0x699a8dfa892178d7936602273fc4a08917aa4abc6cf645100cbed968b91d0069, last mint tx 0x08e11f879dbd6aa0e932806731343ce27a1de77066ffc229890668e587811bf2.</figcaption></figure>
-  <figure class="shot"><img src="img/12-agent-ledger.png" alt="FHErminal agent chat ledger command listing live entries" loading="lazy" width="1186" height="776"><figcaption><b>Agent ledger.</b> <code>ledger mint</code> lists the ten real 1,000,000 USDCMock mint entries (10,000,000 total); <code>ledger</code> / <code>history</code> / <code>trail</code> with optional search word, Esc back, arrow keys and Enter open detail and tx hash. Last mint tx 0x08e11f879dbd6aa0e932806731343ce27a1de77066ffc229890668e587811bf2.</figcaption></figure>
-  <figure class="shot"><img src="img/13-help.png" alt="FHErminal in-TUI help panel" loading="lazy" width="1186" height="776"><figcaption><b>Help.</b> In-TUI help: simulation vs live, seal to send to unseal flow, agent commands including ledger.</figcaption></figure>
-  <figure class="shot"><img src="img/14-receipt.png" alt="FHErminal wrap receipt with clickable tx hash" loading="lazy" width="1186" height="776"><figcaption><b>Receipt.</b> Real wrap tx 0x8ff726ec54d4b76c370d12ca911ea1e27578f56bb6aaa7005b60523153388a4d, hash clickable to testnet.bscscan.com.</figcaption></figure>
-  <figure class="shot"><img src="img/15-settings-rpc.png" alt="FHErminal settings RPC fallback screen" loading="lazy" width="1186" height="776"><figcaption><b>Settings RPC.</b> Adapter synonyms and built-in public RPC fallback chain for BSC testnet.</figcaption></figure>
+  <figure class="shot"><img src="img/11-main-live.png" alt="FHErminal v0.2.6 main LIVE screen, fresh demo vault connected to Zama BSC testnet, zero balances, z check update in navigate" loading="lazy" width="1232" height="832"><figcaption><b>Live main (v0.2.6).</b> Fresh throwaway demo vault connected <strong>ZAMA BSC TESTNET LIVE</strong> — real RPC gas read and Zama decrypt path, balances $0.00 because this vault was never funded, and no transaction was sent for this screenshot. Note <code>z check update</code> in navigate. Funded burn-wallet proof transactions are in the evidence section, not staged into this capture.</figcaption></figure>
+  <figure class="shot"><img src="img/12-agent-ledger.png" alt="FHErminal agent ledger command listing simulated wrap and auditor-grant entries" loading="lazy" width="1232" height="832"><figcaption><b>Agent ledger.</b> Agent command <code>ledger</code> lists the session entries (here the labeled simulation: wrap 1000 and auditor-grant, both simulated, no fake tx hash). <code>ledger</code> / <code>history</code> / <code>trail</code> accept an optional search word, e.g. <code>ledger wrap</code>; Esc back, arrow keys and Enter open detail.</figcaption></figure>
+  <figure class="shot"><img src="img/13-help.png" alt="FHErminal in-TUI help panel" loading="lazy" width="1232" height="832"><figcaption><b>Help.</b> In-TUI help (<code>?</code>): simulation vs Zama LIVE, seal to send to unseal flow, guard/audit/leak-check, agent commands, auto-update (<code>z</code>), and forgot-passphrase recovery. Scroll with arrow keys.</figcaption></figure>
+  <figure class="shot"><img src="img/14-receipt.png" alt="FHErminal wrap receipt, simulated local receipt with no tx hash" loading="lazy" width="1232" height="832"><figcaption><b>Receipt.</b> Wrap receipt in the labeled local simulation: <code>local-0001</code>, status simulated, explicitly no tx hash. In ZAMA LIVE the same screen shows the full clickable BscScan tx hash instead.</figcaption></figure>
+  <figure class="shot"><img src="img/15-settings-rpc.png" alt="FHErminal settings RPC fallback screen" loading="lazy" width="1232" height="832"><figcaption><b>Settings RPC.</b> Adapter synonyms and built-in public RPC fallback chain for BSC testnet.</figcaption></figure>
   <p>Environment variables live in <code>.env.local</code> (gitignored):
   <code>FHERMINAL_PRIVATE_KEY</code> for live mode. Testnet only — never a
   mainnet key, never a seed phrase in a file or chat.</p>
@@ -489,7 +489,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
   <div class="callout">
     <p>FHErminal is testnet software under active development. Auditor ACL
     delegation is live-verified on BSC testnet (grant, auditor decrypt,
-    cannot spend, revoke), and GuardV2 <strong>enforces</strong> an encrypted
+    cannot spend, revoke), and GuardV4 <strong>enforces</strong> an encrypted
     cap plus encrypted daily budget on-chain: overspend or exhausted budget
     transfers exactly 0 with no revert and no verdict leaked (cap 250,
     budget 70, spend 50 ok, 300/30/1 blocked to 0, agent spend 20 ok —
@@ -511,7 +511,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     scopes in the matrix below; overspend transfers 0 without revert, so no
     verdict leaks.</li>
     <li><strong>Functionality on BSC testnet:</strong> shield, confidential
-    transfer, unshield, auditor ACL, and GuardV2 enforced cap+budget all
+    transfer, unshield, auditor ACL, and GuardV4 enforced cap, budget, allowlist, expiry, and revoke all
     live-verified with tx evidence in the repo.</li>
     <li><strong>UX of encrypted state:</strong> dual balances, sealed/open
     deck, plain-language guard and leak-check, agent commands, clickable tx
@@ -534,7 +534,7 @@ node fherminal.mjs audit view 0xAuditor…    # what that auditor can see</code>
     </tbody>
   </table></div>
   <p>Evidence: auditor ACL grant, decrypt of 54.5, failed spend attempt, and
-  revoke were all exercised live on BSC testnet; GuardV2 enforced cap 250 +
+  revoke were all exercised live on BSC testnet; GuardV4 enforced cap 250 +
   daily budget 70 live: recipient 0 -&gt; 50 -&gt; 70, blocked spends
   transferred 0, auditor decrypted remaining 0.</p>
 </section>
